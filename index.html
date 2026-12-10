@@ -56,15 +56,36 @@ function binarize(crop){const w=crop.width,h=crop.height,c=document.createElemen
 function cropBand(canvas,y0,y1){const c=document.createElement('canvas');c.width=canvas.width;c.height=Math.max(1,Math.round(canvas.height*(y1-y0)));c.getContext('2d').drawImage(canvas,0,Math.round(canvas.height*y0),canvas.width,c.height,0,0,c.width,c.height);return c}
 async function recognize(canvas,whitelist){if(!window.Tesseract)throw new Error('OCR belum termuat. Pastikan koneksi internet aktif.');const result=await Tesseract.recognize(canvas,'eng',{tessedit_pageseg_mode:'7',tessedit_char_whitelist:whitelist||'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'});return {text:(result.data.text||'').trim(),confidence:Number(result.data.confidence||0)}}
 function norm(s){return s.toUpperCase().replace(/[|]/g,'I').replace(/[—–]/g,'-').replace(/\s+/g,' ')}
-function parseTop(text){const t=norm(text),compact=t.replace(/[^A-Z0-9+-]/g,'');let mode=null;const mm=compact.match(/(ACL|ACR|BCL|BCR)/);if(mm)mode=mm[1];
+function parseTop(text){
+  // Jangan mengubah huruf D menjadi angka 0 di seluruh teks: D adalah bagian dari "dB".
+  // Koreksi karakter OCR diterapkan hanya pada bagian angka yang sudah dipisahkan.
+  const t=norm(text),compact=t.replace(/[^A-Z0-9+-]/g,'');
+  let mode=null;const mm=compact.match(/(ACL|ACR|BCL|BCR)/);if(mm)mode=mm[1];
   let freq=null,tone=null,db=null;
-  // Cari angka tepat sebelum token HZ; O/Q sering menjadi nol dalam OCR.
-  const hzPos=t.search(/H[Z2]/);if(hzPos>=0){const left=t.slice(0,hzPos).replace(/[^0-9OQDGSIIL]/g,'').replace(/[OQDG]/g,'0').replace(/[SIIL]/g,'1');const candidate=left.slice(-4);let n=Number(candidate);if(!FREQS.includes(n)&&candidate.length===4&&candidate[0]==='0')n=Number(candidate.slice(1));if(FREQS.includes(n))freq=n;
-    const right=t.slice(hzPos+2);const tm=right.match(/^\s*([CP])/);if(tm)tone=tm[1];
-    const tail=right.replace(/^[^0-9+-]*/,'').replace(/[OQDG]/g,'0').replace(/[SIIL]/g,'1');const dm=tail.match(/^(-?\d{1,3})\s*(?:D|DB|8B)/);if(dm){const v=Number(dm[1]);if(v>=-10&&v<=120&&v%5===0)db=v}
+  const hzMatch=t.match(/H\s*[Z2]/);
+  if(hzMatch){
+    const hzPos=t.indexOf(hzMatch[0]);
+    let left=t.slice(0,hzPos);if(mode)left=left.replace(mode,'');
+    let digits=left.replace(/[^0-9OQGSIIL]/g,'').replace(/[OQG]/g,'0').replace(/[SIIL]/g,'1');
+    let candidate=digits.slice(-4);let n=Number(candidate);
+    if(!FREQS.includes(n)&&candidate.length===4&&candidate[0]==='0')n=Number(candidate.slice(1));
+    if(FREQS.includes(n))freq=n;
+
+    const tail=t.slice(hzPos+hzMatch[0].length).replace(/\s+/g,'').replace(/[^A-Z0-9+-]/g,'');
+    const toneMatch=tail.match(/^([CP])/);if(toneMatch)tone=toneMatch[1];
+    const afterTone=toneMatch?tail.slice(1):tail;
+    const dbMatch=afterTone.match(/^([+-]?[0-9OQGSIIL]{1,3})(?:DB|D8|D|8B)/);
+    if(dbMatch){
+      const numberText=dbMatch[1].replace(/[OQG]/g,'0').replace(/[SIIL]/g,'1');
+      const value=Number(numberText);if(Number.isFinite(value)&&value>=-10&&value<=120&&value%5===0)db=value;
+    }
   }
-  // Fallback dB only searches row-1 crop, never the MSK row.
-  if(db===null){const z=t.replace(/[OQDG]/g,'0').replace(/[SIIL]/g,'1').replace(/D8/g,'DB');const m=z.match(/(-?\d{1,3})\s*DB/);if(m){const v=Number(m[1]);if(v>=-10&&v<=120&&v%5===0)db=v}}
+  // Fallback tetap dibatasi pada baris pertama, dan mempertahankan D/B sebagai satuan.
+  if(db===null){
+    const compactTop=t.replace(/\s+/g,'').replace(/[^A-Z0-9+-]/g,'');
+    const m=compactTop.match(/([+-]?[0-9OQGSIIL]{1,3})(?:DB|D8|D|8B)/);
+    if(m){const value=Number(m[1].replace(/[OQG]/g,'0').replace(/[SIIL]/g,'1'));if(value>=-10&&value<=120&&value%5===0)db=value}
+  }
   return {mode,freq,tone,db};
 }
 function parseMsk(text){const t=norm(text).replace(/[OQDG]/g,'0').replace(/[SIIL]/g,'1').replace(/\s+/g,'');if(!/MSK/.test(t))return {status:'Tidak diketahui',value:''};if(/MSK:?--/.test(t))return {status:'OFF',value:''};if(/MSK/.test(t)&&/WN/.test(t)){const m=t.match(/WN:?(-?\d{1,3})?D?B?/);return {status:'ON',value:m&&m[1]?`WN ${m[1]} dB`:'WN (nilai perlu cek'}};return {status:'Tidak diketahui',value:''}}
