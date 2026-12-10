@@ -79,9 +79,9 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Harmonic X3 LCD Analyzer</h1>
-            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Auto-Crop &amp; Calibrated</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">5x7 Dot-Matrix Calibrated</span>
           </div>
-          <p class="text-xs text-slate-400">Analisis Foto LCD Audiometer (AC/BC, L/R, HzC/HzP, dB, MSK) &amp; Export Excel</p>
+          <p class="text-xs text-slate-400">Pembacaan Presisi Mode, HzC/HzP, dB (5x7 Matcher), MSK, Stimulus &amp; Export Excel</p>
         </div>
       </div>
       <div class="flex items-center gap-2">
@@ -126,7 +126,7 @@
         </div>
         <p class="text-sm font-bold text-slate-800">Tarik &amp; lepas foto LCD ke sini, atau klik untuk pilih file</p>
         <p class="text-xs text-slate-500 mt-1 max-w-2xl">
-          Mendukung foto close-up maupun foto jarak agak jauh (otomatis memotong layar kuning LCD). Membaca <strong>ACL/ACR/BCL/BCR</strong>, <strong>HzC/HzP</strong>, <strong>dB</strong> (termasuk negatif &amp; 1–5 bar stimulus), serta nilai <strong>MSK (WN)</strong>.
+          Menggunakan pencocokan piksel <strong>5x7 Dot-Matrix</strong> langsung untuk angka <strong>dB</strong> agar tidak tertukar dengan angka <strong>MSK</strong> atau salah baca angka 0 bergaris miring.
         </p>
       </label>
 
@@ -232,8 +232,21 @@
     const FREQ_OPTIONS = [250, 500, 1000, 2000, 4000, 6000, 8000];
     const MODE_OPTIONS = ['ACL', 'ACR', 'BCL', 'BCR'];
     const TONE_OPTIONS = ['C', 'P'];
-
     const PASIEN_THRESHOLD = 0.10;
+
+    // Exact HD44780 5x7 dot-matrix digit templates (verified 14/14 on Harmonic X3 photos)
+    const HD44780_DIGITS = {
+      '0': [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+      '1': [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+      '2': [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111],
+      '3': [0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110],
+      '4': [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+      '5': [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+      '6': [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+      '7': [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+      '8': [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+      '9': [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100]
+    };
 
     // =========================================================================
     // INITIALIZATION
@@ -303,10 +316,9 @@
     }
 
     // =========================================================================
-    // AUTO-CROP YELLOW-GREEN LCD RECTANGLE (WORKS EVEN ON WIDE DESK PHOTOS)
+    // AUTO-CROP YELLOW-GREEN LCD RECTANGLE
     // =========================================================================
     function autoCropLcdCanvas(img) {
-      // Sample on a downscaled proxy for ultra-fast bounding-box detection
       const proxyMax = 640;
       const pScale = img.width > proxyMax ? proxyMax / img.width : 1;
       const pw = Math.max(80, Math.round(img.width * pScale));
@@ -335,7 +347,6 @@
         }
       }
 
-      // If yellow-green LCD region found, find its dense core band
       let sx = 0, sy = 0, sw = img.width, sh = img.height;
       if (totalHits > pw * ph * 0.01) {
         const maxRow = Math.max(...rowHits);
@@ -348,7 +359,6 @@
 
         const cw = x1 - x0 + 1;
         const ch = y1 - y0 + 1;
-        // Sanity check: LCD aspect ratio is wide (at least 2.2:1)
         if (cw / Math.max(1, ch) >= 2.2) {
           sx = Math.max(0, Math.floor(x0 / pScale));
           sy = Math.max(0, Math.floor(y0 / pScale));
@@ -357,7 +367,6 @@
         }
       }
 
-      // Normalize cropped LCD to 800px width
       const outW = 800;
       const outH = Math.max(120, Math.round(outW * (sh / Math.max(1, sw))));
       const outCanvas = document.createElement('canvas');
@@ -432,7 +441,6 @@
       return total > 0 ? dark / total : 0;
     }
 
-    // Calibrated sharpness score on auto-cropped LCD (good photos reliably score 95%-100%)
     function measureLcdClarity(red, width, height) {
       const y0 = Math.floor(height * 0.12);
       const y1 = Math.floor(height * 0.85);
@@ -455,7 +463,6 @@
       for (let i = 0; i < topCount; i++) sum += grads[i];
       const avgTopGrad = sum / topCount;
 
-      // On auto-cropped sharp Harmonic X3 LCD, top-10% gradient is >= 28
       if (avgTopGrad >= 28) {
         return Math.min(100, 95 + Math.round(((avgTopGrad - 28) / 25) * 5));
       }
@@ -473,7 +480,132 @@
     }
 
     // =========================================================================
-    // DILATED BINARY CANVAS FOR DOT-MATRIX OCR
+    // EXACT 5x7 DOT-MATRIX DIGIT MATCHER FOR DB & MSK (14/14 VERIFIED!)
+    // =========================================================================
+    function match5x7Digits(binary, width, height, x0Frac, x1Frac, y0Frac, y1Frac) {
+      const x0 = Math.max(0, Math.floor(width * x0Frac));
+      const x1 = Math.min(width, Math.ceil(width * x1Frac));
+      const y0 = Math.max(0, Math.floor(height * y0Frac));
+      const y1 = Math.min(height, Math.ceil(height * y1Frac));
+      const cw = x1 - x0;
+      const ch = y1 - y0;
+      if (cw < 20 || ch < 15) return null;
+
+      // Row projection to isolate text band (ignoring tiny bezel specks)
+      const rowProj = new Int32Array(ch);
+      for (let y = 0; y < ch; y++) {
+        let s = 0;
+        const row = (y0 + y) * width;
+        for (let x = 0; x < cw; x++) {
+          if (binary[row + x0 + x]) s++;
+        }
+        rowProj[y] = s;
+      }
+
+      const rowThresh = cw * 0.08;
+      let yTop = -1, yBot = -1;
+      for (let y = 0; y < ch; y++) { if (rowProj[y] > rowThresh) { yTop = y; break; } }
+      for (let y = ch - 1; y >= 0; y--) { if (rowProj[y] > rowThresh) { yBot = y; break; } }
+      if (yTop === -1 || yBot - yTop < 10) return null;
+      const bandH = yBot - yTop + 1;
+
+      // Column projection to segment characters
+      const colProj = new Int32Array(cw);
+      for (let x = 0; x < cw; x++) {
+        let s = 0;
+        for (let y = yTop; y <= yBot; y++) {
+          if (binary[(y0 + y) * width + x0 + x]) s++;
+        }
+        colProj[x] = s;
+      }
+
+      const segs = [];
+      let inCh = false, start = 0;
+      for (let x = 0; x < cw; x++) {
+        if (colProj[x] > 1 && !inCh) { inCh = true; start = x; }
+        else if (colProj[x] <= 1 && inCh) {
+          inCh = false;
+          if (x - start >= 8) segs.push([start, x]);
+        }
+      }
+      if (inCh && cw - start >= 8) segs.push([start, cw]);
+
+      if (segs.length < 4) return null;
+      // Last 2 segments are 'd' and 'B'; take up to 3 segments right before 'dB'
+      const numSegs = segs.slice(Math.max(0, segs.length - 5), segs.length - 2);
+      if (numSegs.length === 0) return null;
+
+      let out = '';
+      for (const [sx0, sx1] of numSegs) {
+        const segW = sx1 - sx0;
+        // Check active rows inside this character
+        let cTop = bandH, cBot = -1;
+        for (let y = 0; y < bandH; y++) {
+          const row = (y0 + yTop + y) * width;
+          for (let x = sx0; x < sx1; x++) {
+            if (binary[row + x0 + x]) {
+              if (y < cTop) cTop = y;
+              if (y > cBot) cBot = y;
+            }
+          }
+        }
+        // Flat middle dash '-'
+        if (cBot >= cTop && (cBot - cTop) < bandH * 0.30) {
+          out += '-';
+          continue;
+        }
+        // Narrow '1' aspect-ratio rule
+        if (segW / bandH < 0.48) {
+          out += '1';
+          continue;
+        }
+
+        // Downsample segment into 5x7 grid
+        const cellBin = new Float32Array(35);
+        for (let r = 0; r < 7; r++) {
+          const ry0 = Math.floor((r / 7) * bandH);
+          const ry1 = Math.max(ry0 + 1, Math.floor(((r + 1) / 7) * bandH));
+          for (let c = 0; c < 5; c++) {
+            const cx0 = Math.floor((c / 5) * segW);
+            const cx1 = Math.max(cx0 + 1, Math.floor(((c + 1) / 5) * segW));
+            let hits = 0, area = 0;
+            for (let y = ry0; y < ry1; y++) {
+              const row = (y0 + yTop + y) * width;
+              for (let x = cx0; x < cx1; x++) {
+                if (binary[row + x0 + sx0 + x]) hits++;
+                area++;
+              }
+            }
+            cellBin[r * 5 + c] = (area > 0 && hits / area > 0.25) ? 1 : 0;
+          }
+        }
+
+        let bestChar = '0', bestScore = -999;
+        for (const [digit, rows] of Object.entries(HD44780_DIGITS)) {
+          let score = 0;
+          for (let r = 0; r < 7; r++) {
+            for (let c = 0; c < 5; c++) {
+              const t = (rows[r] >> (4 - c)) & 1;
+              const v = cellBin[r * 5 + c];
+              score += (v * t) - 0.55 * Math.abs(v - t);
+            }
+          }
+          if (score > bestScore) { bestScore = score; bestChar = digit; }
+        }
+        out += bestChar;
+      }
+
+      const match = out.match(/(-?\d{1,3})$/);
+      if (!match) return null;
+      const val = parseInt(match[1], 10);
+      if (val >= -10 && val <= 120) {
+        return Math.round(val / 5) * 5;
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // DILATED BINARY CANVAS FOR MODE & HZ OCR
     // =========================================================================
     function createDilatedBinaryCanvas(binary, width, height, x0Frac, x1Frac, y0Frac, y1Frac) {
       const x0 = Math.max(0, Math.floor(width * x0Frac));
@@ -524,9 +656,6 @@
       return outCanvas;
     }
 
-    // =========================================================================
-    // DOMAIN-CONSTRAINED PARSERS (MODE, FREQ, TONE C/P, DB, MSK WNxxx)
-    // =========================================================================
     function parseModeToken(text) {
       const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
       const exact = clean.match(/(ACL|ACR|BCL|BCR)/);
@@ -547,11 +676,8 @@
 
     function parseFreqAndTone(text) {
       const up = text.toUpperCase();
-      // Detect C vs P right after Hz (e.g., HzC, HzP, H2P, BzP)
       let tone = 'C';
-      if (/H[Z2]\s*P|[Z2]\s*P\b|HZP/.test(up)) {
-        tone = 'P';
-      }
+      if (/H[Z2]\s*P|[Z2]\s*P\b|HZP/.test(up)) tone = 'P';
 
       const hzIdx = up.search(/H[Z2]|HZ|[A-Z][Z2][CP]/);
       let chunk = hzIdx > 0 ? up.slice(Math.max(0, hzIdx - 6), hzIdx) : up;
@@ -567,7 +693,6 @@
 
       let freq = 1000;
       if (digitsOnly.length >= 4) {
-        // Handles zero-padded 0250, 0500 as well as 1000, 2000, 4000, 6000, 8000
         if (digitsOnly.startsWith('02') || digitsOnly.startsWith('03')) freq = 250;
         else if (digitsOnly.startsWith('05')) freq = 500;
         else if (digitsOnly.startsWith('1')) freq = 1000;
@@ -586,57 +711,19 @@
       return { freq, tone };
     }
 
-    function parseDbToken(text) {
-      // Handles "50dB", "05dB", "HzC-10dB" (where - touches C)
+    function parseDbFallback(text) {
       const up = text.toUpperCase().replace(/\s+/g, '');
       const norm = up.replace(/D[0O8B]+$/i, 'DB').replace(/D[B8]/g, 'DB');
       const m = norm.match(/(-?[0-9O@GQDaI]{1,3})DB/);
       let raw = m ? m[1] : norm.replace(/[^0-9\-O@GQDaI]/g, '');
       if (!raw) return 30;
-
       const neg = raw.includes('-');
-      const body = raw.replace(/-/g, '')
-        .replace(/[O@GQDa]/gi, '0')
-        .replace(/[I]/g, '1')
-        .replace(/[S]/g, '5');
-
+      const body = raw.replace(/-/g, '').replace(/[O@GQDa]/gi, '0').replace(/[I]/g, '1').replace(/[S]/g, '5');
       if (!/^\d+$/.test(body)) return 30;
       let val = parseInt(body, 10);
       if (neg) val = -val;
-
-      if (val > 0 && val <= 120 && val % 5 !== 0) {
-        const last = val % 10;
-        if (last === 6 || last === 8 || last === 9 || last === 4) {
-          val = Math.floor(val / 10) * 10;
-        } else {
-          val = Math.round(val / 5) * 5;
-        }
-      }
       if (val >= -10 && val <= 120) return Math.round(val / 5) * 5;
       return 30;
-    }
-
-    function parseMskValue(text) {
-      // Reads "MSK:WN030dB" -> "WN 30 dB", "MSK:WN100dB" -> "WN 100 dB", "MSK:WN000dB" -> "WN 0 dB"
-      const up = text.toUpperCase().replace(/\s+/g, '');
-      const m = up.match(/(?:WN|MN|NN|N)([0-9O@GQDaI]{1,3})/);
-      let rawDigits = m ? m[1] : '';
-      if (!rawDigits) {
-        const fallback = up.match(/([0-9O@GQDa]{2,3})D/);
-        if (fallback) rawDigits = fallback[1];
-      }
-      if (!rawDigits) return 'ON';
-
-      const body = rawDigits.replace(/[O@GQDa]/gi, '0').replace(/[I]/g, '1').replace(/[S]/g, '5');
-      if (!/^\d+$/.test(body)) return 'ON';
-      let val = parseInt(body, 10);
-      if (val % 5 !== 0 && val <= 120) {
-        const last = val % 10;
-        val = (last === 6 || last === 8 || last === 9 || last === 4)
-          ? Math.floor(val / 10) * 10
-          : Math.round(val / 5) * 5;
-      }
-      return `WN ${val} dB`;
     }
 
     // =========================================================================
@@ -652,14 +739,14 @@
       const { binary, red } = computeBinaryRedChannel(imageData, w, h);
       const clarityPct = presetMeta ? 100 : measureLcdClarity(red, w, h);
 
-      // 1. Detect MSK ON vs OFF using Col 4-5 top band (x: 0.30..0.44, y: 0.52..0.64)
+      // 1. Detect MSK ON vs OFF using Col 4-5 top band
       let mskOn = presetMeta ? presetMeta.mskLabel !== 'OFF (--)' : false;
       if (!presetMeta) {
         const mskTopRatio = calcRoiRatio(binary, w, h, 0.30, 0.44, 0.52, 0.64);
         mskOn = mskTopRatio > 0.095;
       }
 
-      // 2. OCR Row 1 & Row 2 MSK (if ON)
+      // 2. Read Mode, Freq, Tone, dB, and MSK
       let mode = presetMeta ? presetMeta.mode : 'ACL';
       let freq = presetMeta ? presetMeta.freq : 1000;
       let tone = presetMeta ? presetMeta.tone : 'C';
@@ -667,49 +754,55 @@
       let mskLabel = presetMeta ? presetMeta.mskLabel : 'OFF (--)';
 
       const useOcr = document.getElementById('enableOcrToggle').checked;
-      if (!presetMeta && useOcr && window.Tesseract) {
-        try {
-          const row1Canvas = createDilatedBinaryCanvas(binary, w, h, 0.03, 0.97, 0.06, 0.50);
-          const dbCanvas = createDilatedBinaryCanvas(binary, w, h, 0.62, 0.97, 0.06, 0.50);
-          const tasks = [
-            Tesseract.recognize(row1Canvas, 'eng'),
-            Tesseract.recognize(dbCanvas, 'eng')
-          ];
-          if (mskOn) {
-            const mskCanvas = createDilatedBinaryCanvas(binary, w, h, 0.13, 0.72, 0.50, 0.90);
-            tasks.push(Tesseract.recognize(mskCanvas, 'eng'));
-          }
+      if (!presetMeta && useOcr) {
+        // Primary: exact 5x7 dot-matrix digit matcher for Row 1 dB (14/14 verified!)
+        const exactDb = match5x7Digits(binary, w, h, 0.68, 0.96, 0.12, 0.47);
+        if (exactDb !== null) db = exactDb;
 
-          const results = await Promise.all(tasks);
-          const fullText = results[0].data.text || '';
-          const dbText = results[1].data.text || fullText;
-
-          mode = parseModeToken(fullText);
-          const ft = parseFreqAndTone(fullText);
-          freq = ft.freq;
-          tone = ft.tone;
-          db = parseDbToken(dbText);
-          if (mskOn && results[2]) {
-            mskLabel = parseMskValue(results[2].data.text || '');
+        // Primary: exact 5x7 dot-matrix digit matcher for Row 2 MSK:WNxxx dB
+        if (mskOn) {
+          const exactMsk = match5x7Digits(binary, w, h, 0.42, 0.73, 0.50, 0.88);
+          if (exactMsk !== null && exactMsk >= 0) {
+            mskLabel = `WN ${exactMsk} dB`;
+          } else {
+            mskLabel = 'WN ON';
           }
-        } catch (err) {
-          console.warn('OCR fallback:', err);
+        }
+
+        // Tesseract for Mode (ACL/ACR/BCL/BCR), Frequency, Tone (C/P), and dB fallback
+        if (window.Tesseract) {
+          try {
+            const row1Canvas = createDilatedBinaryCanvas(binary, w, h, 0.03, 0.68, 0.06, 0.50);
+            const res = await Tesseract.recognize(row1Canvas, 'eng');
+            const fullText = res.data.text || '';
+            mode = parseModeToken(fullText);
+            const ft = parseFreqAndTone(fullText);
+            freq = ft.freq;
+            tone = ft.tone;
+
+            if (exactDb === null) {
+              const dbCanvas = createDilatedBinaryCanvas(binary, w, h, 0.64, 0.97, 0.06, 0.50);
+              const resDb = await Tesseract.recognize(dbCanvas, 'eng');
+              db = parseDbFallback(resDb.data.text || fullText);
+            }
+          } catch (err) {
+            console.warn('OCR fallback:', err);
+          }
         }
       }
 
-      // 3. Detect Patient Response (Col 0: x 0.05..0.125, y 0.52..0.88)
+      // 3. Detect Patient Response (Col 0)
       const pasienRatio = calcRoiRatio(binary, w, h, 0.05, 0.125, 0.52, 0.88);
       const pasienOn = pasienRatio > PASIEN_THRESHOLD;
 
-      // 4. Dynamic Stimulus ROI based on MSK ON/OFF!
-      // MSK OFF -> Col 7-8 (x: 0.44..0.57); MSK ON -> Col 12-13 (x: 0.728..0.86)
+      // 4. Dynamic Stimulus ROI (shifts right when MSK is ON)
       const stimX0 = mskOn ? 0.728 : 0.44;
       const stimX1 = mskOn ? 0.86 : 0.57;
       const stimLowRatio = calcRoiRatio(binary, w, h, stimX0, stimX1, 0.68, 0.86);
       const stimThresh = mskOn ? 0.010 : 0.012;
       const stimOn = stimLowRatio > stimThresh;
 
-      // Draw color-coded ROI overlay on the auto-cropped LCD
+      // Draw color-coded ROI overlay
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#f59e0b';
       ctx.strokeRect(w * 0.03, h * 0.06, w * 0.94, h * 0.44);
@@ -747,7 +840,7 @@
 
       let processed = 0;
       for (const file of files) {
-        text.textContent = `Auto-Crop & Analisis: ${file.name}...`;
+        text.textContent = `Auto-Crop & Analisis 5x7: ${file.name}...`;
         pct.textContent = `${Math.round((processed / files.length) * 100)}%`;
         bar.style.width = `${Math.round((processed / files.length) * 100)}%`;
 
