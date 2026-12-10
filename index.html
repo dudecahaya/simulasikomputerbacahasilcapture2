@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harmonic X3 — Analisis LCD &amp; Ekspor Excel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .drop-active {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Image Preview Modal -->
+  <div id="previewModal" class="fixed inset-0 z-50 hidden bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+        <div>
+          <h3 id="modalTitle" class="font-semibold text-slate-900 text-sm">Preview Foto LCD</h3>
+          <p id="modalSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="closeModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 bg-slate-950 flex items-center justify-center">
+        <img id="modalImage" src="" alt="Preview LCD" class="max-h-[55vh] w-auto rounded-lg border border-slate-800 object-contain" />
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs text-slate-600">
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> Area Respon Pasien</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-blue-500 inline-block"></span> Area Stimulus</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-400 inline-block"></span> Area Teks (Mode, Hz, dB)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">Harmonic X3 LCD Analyzer</h1>
+          <p class="text-xs text-slate-500">Upload Foto LCD &bull; Otomatis Plot Audiogram &amp; Export Excel</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="demoBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <i data-lucide="sparkles" class="w-4 h-4 text-blue-600"></i>
+          Simulasi 1-Klik
+        </button>
+        <button id="clearAllBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-600 transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          Reset
+        </button>
+        <button id="exportExcelBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          Export Excel (.xlsx)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Upload Foto LCD -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+          <i data-lucide="camera" class="w-4 h-4 text-blue-600"></i>
+          Upload Foto LCD Harmonic X3
+        </h2>
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+          <input id="enableOcrToggle" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+          <span>Baca Teks Otomatis + Penajaman Gambar</span>
+        </label>
+      </div>
+
+      <label id="dropZone" for="fileInput" class="border-2 border-dashed border-slate-300 rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer hover:border-blue-500 hover:bg-slate-50/80 transition">
+        <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+        <div class="w-11 h-11 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-2.5">
+          <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+        </div>
+        <p class="text-sm font-semibold text-slate-800">Tarik &amp; lepas foto LCD ke sini, atau klik untuk pilih file</p>
+        <p class="text-xs text-slate-500 mt-1">Bisa upload banyak foto sekaligus. Sistem otomatis menajamkan foto, mengecek kejelasan gambar, dan mengisi grafik.</p>
+      </label>
+
+      <div id="progressBarWrap" class="hidden mt-3 bg-slate-100 rounded-lg p-2.5">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-700 mb-1.5">
+          <span id="progressText">Memproses gambar...</span>
+          <span id="progressPercent" class="font-mono-tech">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-blue-600 transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grafik Audiogram Klinis -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <i data-lucide="line-chart" class="w-4 h-4 text-blue-600"></i>
+            Grafik Audiogram Klinis
+          </h2>
+          <p class="text-xs text-slate-500">Otomatis menandai <strong>X</strong> (Kiri) / <strong>O</strong> (Kanan) untuk data Valid, serta titik abu-abu untuk posisi yang sedang dicek.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+          <span class="inline-flex items-center gap-1.5 font-medium text-blue-700">
+            <span class="font-mono-tech font-bold text-sm leading-none">X</span> Telinga Kiri (Valid)
+          </span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-rose-600">
+            <span class="font-mono-tech font-bold text-sm leading-none">O</span> Telinga Kanan (Valid)
+          </span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-slate-500">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span> Sedang Dicek / Belum Valid
+          </span>
+        </div>
+      </div>
+      <div class="relative h-80 w-full">
+        <canvas id="audiogramChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Tabel Log Hasil Analisis & Koreksi Cepat -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <i data-lucide="table-2" class="w-4 h-4 text-blue-600"></i>
+            Log Hasil Analisis &amp; Koreksi Cepat
+          </h2>
+          <p class="text-xs text-slate-500">Ubah Mode, Frekuensi, atau dB langsung di tabel jika perlu koreksi—grafik ikut berubah otomatis.</p>
+        </div>
+        <span id="rowCountBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 data</span>
+      </div>
+
+      <div class="overflow-x-auto table-scroll">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 font-semibold">
+              <th class="py-3 px-3 w-10 text-center">No</th>
+              <th class="py-3 px-3 w-28">Foto LCD</th>
+              <th class="py-3 px-3">Nama File</th>
+              <th class="py-3 px-3 w-24">Mode</th>
+              <th class="py-3 px-3 w-28">Frekuensi</th>
+              <th class="py-3 px-3 w-28">Intensitas</th>
+              <th class="py-3 px-3 w-20 text-center">Pasien</th>
+              <th class="py-3 px-3 w-20 text-center">Stimulus</th>
+              <th class="py-3 px-3 w-44">Status Klinis</th>
+              <th class="py-3 px-3 w-36">Kejelasan Gambar</th>
+              <th class="py-3 px-3 w-14 text-center">Hapus</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTableBody" class="divide-y divide-slate-100">
+            <tr id="emptyStateRow">
+              <td colspan="11" class="py-12 text-center text-slate-400">
+                <div class="flex flex-col items-center justify-center gap-2">
+                  <i data-lucide="image-plus" class="w-8 h-8 text-slate-300"></i>
+                  <p class="text-sm font-medium text-slate-500">Belum ada foto LCD yang dianalisis</p>
+                  <p class="text-xs text-slate-400">Upload foto LCD Harmonic X3 atau klik tombol <strong>Simulasi 1-Klik</strong> di atas.</p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // STATE & CONSTANTS
+    // =========================================================================
+    const RECORDS = [];
+    let audiogramChart = null;
+    const FREQ_OPTIONS = [250, 500, 1000, 2000, 4000, 6000, 8000];
+    const MODE_OPTIONS = ['ACL', 'ACR', 'BCL', 'BCR'];
+
+    const PASIEN_THRESHOLD = 0.10;
+    const STIMULUS_THRESHOLD = 0.035;
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      initChart();
+      bindEvents();
+    });
+
+    function bindEvents() {
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          handleFiles(Array.from(e.target.files));
+          fileInput.value = '';
+        }
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drop-active');
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('drop-active');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drop-active');
+        const files = Array.from(e.dataTransfer.files || []).filter(f => f.type.startsWith('image/'));
+        if (files.length > 0) {
+          handleFiles(files);
+        } else {
+          showToast('File harus berupa gambar (JPEG/PNG).', 'error');
+        }
+      });
+
+      document.getElementById('demoBtn').addEventListener('click', runDemoSimulation);
+      document.getElementById('exportExcelBtn').addEventListener('click', exportToExcel);
+      document.getElementById('clearAllBtn').addEventListener('click', clearAllRecords);
+      document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+      document.getElementById('previewModal').addEventListener('click', (e) => {
+        if (e.target.id === 'previewModal') closeModal();
+      });
+    }
+
+    // =========================================================================
+    // TOAST NOTIFICATION
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-600',
+        warning: 'bg-amber-600 text-white border-amber-500',
+        error: 'bg-rose-700 text-white border-rose-600'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border text-xs font-medium flex items-center gap-2 transition-all ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // IMAGE ANALYSIS (RED CHANNEL + ADAPTIVE THRESHOLD + EDGE CLARITY)
+    // =========================================================================
+    function computeBinaryRedChannel(imageData, width, height) {
+      const data = imageData.data;
+      const n = width * height;
+      const red = new Uint8Array(n);
+      const w1 = width + 1;
+      const sat = new Int32Array(w1 * (height + 1));
+
+      for (let y = 0; y < height; y++) {
+        let rowSum = 0;
+        const yOff = y * width;
+        const satRow = (y + 1) * w1;
+        const satPrev = y * w1;
+        for (let x = 0; x < width; x++) {
+          const r = data[(yOff + x) * 4];
+          red[yOff + x] = r;
+          rowSum += r;
+          sat[satRow + x + 1] = sat[satPrev + x + 1] + rowSum;
+        }
+      }
+
+      const radius = 15;
+      const C = 15;
+      const binary = new Uint8Array(n);
+
+      for (let y = 0; y < height; y++) {
+        const y1 = Math.max(0, y - radius);
+        const y2 = Math.min(height - 1, y + radius);
+        const y1Off = y1 * w1;
+        const y2Off = (y2 + 1) * w1;
+        const yOff = y * width;
+        for (let x = 0; x < width; x++) {
+          const x1 = Math.max(0, x - radius);
+          const x2 = Math.min(width - 1, x + radius);
+          const area = (x2 - x1 + 1) * (y2 - y1 + 1);
+          const sum = sat[y2Off + x2 + 1] - sat[y1Off + x2 + 1] - sat[y2Off + x1] + sat[y1Off + x1];
+          const mean = sum / area;
+          binary[yOff + x] = red[yOff + x] < (mean - C) ? 1 : 0;
+        }
+      }
+
+      return { binary, red };
+    }
+
+    function calcRoiRatio(binary, width, height, x0Frac, x1Frac, y0Frac, y1Frac) {
+      const x0 = Math.max(0, Math.floor(width * x0Frac));
+      const x1 = Math.min(width, Math.ceil(width * x1Frac));
+      const y0 = Math.max(0, Math.floor(height * y0Frac));
+      const y1 = Math.min(height, Math.ceil(height * y1Frac));
+      let dark = 0;
+      let total = 0;
+      for (let y = y0; y < y1; y++) {
+        const row = y * width;
+        for (let x = x0; x < x1; x++) {
+          if (binary[row + x]) dark++;
+          total++;
+        }
+      }
+      return total > 0 ? dark / total : 0;
+    }
+
+    // Measure sharpness of LCD characters using top-12% edge gradients on Red channel
+    function measureEdgeSharpness(red, width, height) {
+      const y0 = Math.floor(height * 0.10);
+      const y1 = Math.floor(height * 0.85);
+      const x0 = Math.floor(width * 0.05);
+      const x1 = Math.floor(width * 0.95);
+      const grads = [];
+
+      for (let y = y0; y < y1; y += 2) {
+        const row = y * width;
+        for (let x = x0; x < x1; x += 2) {
+          const gx = Math.abs(red[row + x + 1] - red[row + x - 1]);
+          const gy = Math.abs(red[(y + 1) * width + x] - red[(y - 1) * width + x]);
+          grads.push(gx + gy);
+        }
+      }
+      if (grads.length === 0) return 0;
+      grads.sort((a, b) => b - a);
+      const topCount = Math.max(10, Math.floor(grads.length * 0.12));
+      let sum = 0;
+      for (let i = 0; i < topCount; i++) sum += grads[i];
+      const avgTopGrad = sum / topCount;
+      // Calibrated: sharp LCD dot-matrix produces top gradient >= 42; blurry drops below 25
+      return Math.min(100, Math.round((avgTopGrad / 42) * 100));
+    }
+
+    function computeClarityScore(sharpPct, parsed) {
+      // Combine physical edge sharpness (65%) + OCR pattern completeness (35%)
+      let patternScore = 0;
+      if (parsed.matchedMode) patternScore += 35;
+      if (parsed.matchedFreq) patternScore += 35;
+      if (parsed.matchedDb) patternScore += 30;
+
+      const combined = Math.round(sharpPct * 0.65 + patternScore * 0.35);
+      return Math.max(40, Math.min(100, combined));
+    }
+
+    function getClarityBadge(clarityPct) {
+      if (clarityPct >= 90) {
+        return {
+          text: `${clarityPct}% (Jelas)`,
+          cls: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        };
+      }
+      if (clarityPct >= 75) {
+        return {
+          text: `${clarityPct}% (Agak Blur)`,
+          cls: 'bg-amber-50 text-amber-800 border-amber-200'
+        };
+      }
+      return {
+        text: `${clarityPct}% (Blur)`,
+        cls: 'bg-rose-50 text-rose-700 border-rose-200'
+      };
+    }
+
+    // =========================================================================
+    // ROW 1 OCR PREPROCESSING (WITH SHARPENING) & PARSING
+    // =========================================================================
+    function createRow1OcrCanvas(red, width, height) {
+      const y0 = Math.floor(height * 0.08);
+      const y1 = Math.floor(height * 0.50);
+      const x0 = Math.floor(width * 0.04);
+      const x1 = Math.floor(width * 0.96);
+      const cw = x1 - x0;
+      const ch = y1 - y0;
+
+      const scale = 2;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = cw * scale;
+      outCanvas.height = ch * scale;
+      const ctx = outCanvas.getContext('2d');
+
+      const tmpCanvas = document.createElement('canvas');
+      tmpCanvas.width = cw;
+      tmpCanvas.height = ch;
+      const tCtx = tmpCanvas.getContext('2d');
+      const imgData = tCtx.createImageData(cw, ch);
+
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const sy = y0 + y;
+          const sx = x0 + x;
+          const center = red[sy * width + sx];
+
+          // 3x3 local average for dot-fusion + unsharp contrast boost
+          let sum = 0;
+          let cnt = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = sy + dy;
+            if (ny < 0 || ny >= height) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = sx + dx;
+              if (nx < 0 || nx >= width) continue;
+              sum += red[ny * width + nx];
+              cnt++;
+            }
+          }
+          const avg = sum / cnt;
+          // Unsharp mask: sharpen slight blur while fusing dot-matrix gaps
+          const sharpened = avg + 0.65 * (center - avg);
+          const val = sharpened < 145 ? 0 : 255;
+          const idx = (y * cw + x) * 4;
+          imgData.data[idx] = val;
+          imgData.data[idx + 1] = val;
+          imgData.data[idx + 2] = val;
+          imgData.data[idx + 3] = 255;
+        }
+      }
+      tCtx.putImageData(imgData, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(tmpCanvas, 0, 0, outCanvas.width, outCanvas.height);
+      return outCanvas;
+    }
+
+    function parseRow1Text(rawText) {
+      const clean = (rawText || '').replace(/\s+/g, ' ').trim().toUpperCase();
+      let mode = 'ACL';
+      let matchedMode = false;
+      const modeMatch = clean.match(/\b(ACL|ACR|BCL|BCR)\b/);
+      if (modeMatch) {
+        mode = modeMatch[1];
+        matchedMode = true;
+      } else if (clean.includes('BCR')) { mode = 'BCR'; matchedMode = true; }
+      else if (clean.includes('BCL')) { mode = 'BCL'; matchedMode = true; }
+      else if (clean.includes('ACR')) { mode = 'ACR'; matchedMode = true; }
+      else if (clean.includes('ACL')) { mode = 'ACL'; matchedMode = true; }
+
+      const norm = clean
+        .replace(/O/g, '0')
+        .replace(/G/g, '0')
+        .replace(/B(?=\s*D)/g, '0');
+
+      let freq = 1000;
+      let matchedFreq = false;
+      const hzMatch = norm.match(/(\d{3,4})\s*H?[Z2]/);
+      if (hzMatch) {
+        const parsed = parseInt(hzMatch[1], 10);
+        freq = FREQ_OPTIONS.reduce((prev, curr) =>
+          Math.abs(curr - parsed) < Math.abs(prev - parsed) ? curr : prev
+        );
+        matchedFreq = true;
+      }
+
+      let db = 30;
+      let matchedDb = false;
+      const dbMatch = norm.match(/(-?\d{1,3})\s*D[B8]/);
+      if (dbMatch) {
+        const val = parseInt(dbMatch[1], 10);
+        if (val >= -10 && val <= 120) {
+          db = Math.round(val / 5) * 5;
+          matchedDb = true;
+        }
+      }
+
+      return { mode, freq, db, matchedMode, matchedFreq, matchedDb, rawText: clean };
+    }
+
+    // =========================================================================
+    // ANALYZE IMAGE
+    // =========================================================================
+    async function analyzeImageElement(img, fileName, presetMeta = null) {
+      const maxW = 800;
+      const scale = img.width > maxW ? maxW / img.width : 1;
+      const w = Math.max(100, Math.round(img.width * scale));
+      const h = Math.max(40, Math.round(img.height * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const { binary, red } = computeBinaryRedChannel(imageData, w, h);
+
+      const pasienRatio = calcRoiRatio(binary, w, h, 0.06, 0.125, 0.52, 0.88);
+      const stimRatio = calcRoiRatio(binary, w, h, 0.44, 0.56, 0.52, 0.88);
+      const sharpPct = measureEdgeSharpness(red, w, h);
+
+      const pasienOn = pasienRatio > PASIEN_THRESHOLD;
+      const stimOn = stimRatio > STIMULUS_THRESHOLD;
+
+      ctx.lineWidth = Math.max(2, Math.round(w / 250));
+      ctx.strokeStyle = '#f59e0b';
+      ctx.strokeRect(w * 0.04, h * 0.08, w * 0.92, h * 0.42);
+      ctx.strokeStyle = pasienOn ? '#10b981' : '#94a3b8';
+      ctx.strokeRect(w * 0.06, h * 0.52, w * 0.065, h * 0.36);
+      ctx.strokeStyle = stimOn ? '#2563eb' : '#94a3b8';
+      ctx.strokeRect(w * 0.44, h * 0.52, w * 0.12, h * 0.36);
+
+      const annotatedUrl = canvas.toDataURL('image/jpeg', 0.9);
+
+      let parsed = presetMeta || {
+        mode: 'ACL', freq: 1000, db: 30,
+        matchedMode: false, matchedFreq: false, matchedDb: false, rawText: ''
+      };
+
+      const useOcr = document.getElementById('enableOcrToggle').checked;
+      if (!presetMeta && useOcr && window.Tesseract) {
+        try {
+          const ocrCanvas = createRow1OcrCanvas(red, w, h);
+          const res = await Tesseract.recognize(ocrCanvas, 'eng', {
+            tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- '
+          });
+          parsed = parseRow1Text(res.data.text);
+        } catch (err) {
+          console.warn('OCR skipped/fallback:', err);
+        }
+      }
+
+      const clarityPct = presetMeta ? 100 : computeClarityScore(sharpPct, parsed);
+
+      return {
+        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        fileName,
+        annotatedUrl,
+        mode: parsed.mode,
+        freq: parsed.freq,
+        db: parsed.db,
+        pasienOn,
+        stimOn,
+        clarityPct,
+        rawOcr: parsed.rawText
+      };
+    }
+
+    // =========================================================================
+    // FILE HANDLING & DEMO SIMULATION
+    // =========================================================================
+    async function handleFiles(files) {
+      const wrap = document.getElementById('progressBarWrap');
+      const bar = document.getElementById('progressBar');
+      const text = document.getElementById('progressText');
+      const pct = document.getElementById('progressPercent');
+      wrap.classList.remove('hidden');
+
+      let processed = 0;
+      for (const file of files) {
+        text.textContent = `Menganalisis & menajamkan: ${file.name}...`;
+        pct.textContent = `${Math.round((processed / files.length) * 100)}%`;
+        bar.style.width = `${Math.round((processed / files.length) * 100)}%`;
+
+        try {
+          const img = await loadFileAsImage(file);
+          const rec = await analyzeImageElement(img, file.name);
+          RECORDS.push(rec);
+        } catch (err) {
+          console.error(err);
+          showToast(`Gagal memproses ${file.name}`, 'error');
+        }
+        processed++;
+      }
+
+      bar.style.width = '100%';
+      pct.textContent = '100%';
+      text.textContent = `Selesai menganalisis ${files.length} foto.`;
+      setTimeout(() => wrap.classList.add('hidden'), 1000);
+
+      renderAll();
+      showToast(`${files.length} foto LCD berhasil dianalisis & ditandai di grafik.`, 'success');
+    }
+
+    function loadFileAsImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderSyntheticLcdImage(mode, freq, db, pasienOn, stimOn) {
+      const c = document.createElement('canvas');
+      c.width = 760;
+      c.height = 190;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, c.width, 0);
+      grad.addColorStop(0, '#d9f205');
+      grad.addColorStop(0.5, '#e2f811');
+      grad.addColorStop(1, '#d3ec00');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.04)';
+      for (let col = 0; col < 16; col++) {
+        ctx.fillRect(42 + col * 42, 22, 34, 62);
+        ctx.fillRect(42 + col * 42, 98, 34, 62);
+      }
+
+      ctx.fillStyle = '#3e4c00';
+      ctx.font = 'bold 44px "JetBrains Mono", monospace';
+      ctx.fillText(`${mode} ${freq}HzC ${db}dB`, 42, 68);
+
+      if (pasienOn) {
+        ctx.fillStyle = '#364300';
+        for (let r = 0; r < 8; r++) {
+          for (let k = 0; k < 5; k++) {
+            ctx.fillRect(48 + k * 7, 102 + r * 8, 5, 6);
+          }
+        }
+      }
+
+      ctx.fillStyle = '#3e4c00';
+      ctx.font = 'bold 42px "JetBrains Mono", monospace';
+      ctx.fillText('MSK:--', 90, 148);
+
+      if (stimOn) {
+        ctx.fillStyle = '#364300';
+        ctx.fillRect(348, 140, 8, 22);
+        ctx.fillRect(366, 124, 8, 38);
+        ctx.fillRect(384, 106, 8, 56);
+      }
+
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.src = c.toDataURL('image/png');
+      });
+    }
+
+    async function runDemoSimulation() {
+      const scenarios = [
+        { name: 'Simulasi_1_ACL_500Hz_Valid.png', mode: 'ACL', freq: 500, db: 25, p: true, s: true },
+        { name: 'Simulasi_2_ACL_1000Hz_Valid.png', mode: 'ACL', freq: 1000, db: 30, p: true, s: true },
+        { name: 'Simulasi_3_ACL_2000Hz_Menebak.png', mode: 'ACL', freq: 2000, db: 20, p: true, s: false },
+        { name: 'Simulasi_4_ACL_4000Hz_Valid.png', mode: 'ACL', freq: 4000, db: 35, p: true, s: true },
+        { name: 'Simulasi_5_ACR_1000Hz_Valid.png', mode: 'ACR', freq: 1000, db: 20, p: true, s: true },
+        { name: 'Simulasi_6_ACR_2000Hz_StimOnly.png', mode: 'ACR', freq: 2000, db: 15, p: false, s: true }
+      ];
+
+      for (const sc of scenarios) {
+        const img = await renderSyntheticLcdImage(sc.mode, sc.freq, sc.db, sc.p, sc.s);
+        const rec = await analyzeImageElement(img, sc.name, {
+          mode: sc.mode,
+          freq: sc.freq,
+          db: sc.db,
+          matchedMode: true,
+          matchedFreq: true,
+          matchedDb: true,
+          rawText: `${sc.mode} ${sc.freq}HZC ${sc.db}DB`
+        });
+        RECORDS.push(rec);
+      }
+
+      renderAll();
+      showToast('6 kondisi simulasi berhasil dimuat & ditandai di grafik!', 'success');
+    }
+
+    // =========================================================================
+    // CLINICAL STATUS LOGIC
+    // =========================================================================
+    function getStatusInfo(rec) {
+      if (rec.pasienOn && rec.stimOn) {
+        return {
+          label: 'Didengar (Valid)',
+          badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          dotClass: 'bg-emerald-500'
+        };
+      }
+      if (rec.pasienOn && !rec.stimOn) {
+        return {
+          label: 'Pasien Menebak (Tanpa Stimulus)',
+          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+          dotClass: 'bg-amber-500'
+        };
+      }
+      if (!rec.pasienOn && rec.stimOn) {
+        return {
+          label: 'Stimulus Tanpa Respon',
+          badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+          dotClass: 'bg-blue-500'
+        };
+      }
+      return {
+        label: 'Idle / Standby',
+        badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+        dotClass: 'bg-slate-400'
+      };
+    }
+
+    // =========================================================================
+    // RENDERING: TABLE & CHART
+    // =========================================================================
+    function renderAll() {
+      renderTable();
+      updateChart();
+
+      const hasData = RECORDS.length > 0;
+      document.getElementById('exportExcelBtn').disabled = !hasData;
+      document.getElementById('clearAllBtn').disabled = !hasData;
+      document.getElementById('rowCountBadge').textContent = `${RECORDS.length} data`;
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('resultsTableBody');
+      tbody.innerHTML = '';
+
+      if (RECORDS.length === 0) {
+        tbody.innerHTML = `
+          <tr id="emptyStateRow">
+            <td colspan="11" class="py-12 text-center text-slate-400">
+              <div class="flex flex-col items-center justify-center gap-2">
+                <i data-lucide="image-plus" class="w-8 h-8 text-slate-300"></i>
+                <p class="text-sm font-medium text-slate-500">Belum ada foto LCD yang dianalisis</p>
+                <p class="text-xs text-slate-400">Upload foto LCD Harmonic X3 atau klik tombol <strong>Simulasi 1-Klik</strong> di atas.</p>
+              </div>
+            </td>
+          </tr>`;
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      RECORDS.forEach((rec, idx) => {
+        const status = getStatusInfo(rec);
+        const clarity = getClarityBadge(rec.clarityPct);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/70 transition';
+
+        const modeOpts = MODE_OPTIONS.map(m =>
+          `<option value="${m}" ${rec.mode === m ? 'selected' : ''}>${m}</option>`
+        ).join('');
+
+        const freqOpts = FREQ_OPTIONS.map(f =>
+          `<option value="${f}" ${rec.freq === f ? 'selected' : ''}>${f} Hz</option>`
+        ).join('');
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-center font-mono-tech text-slate-500">${idx + 1}</td>
+          <td class="py-2.5 px-3">
+            <button type="button" onclick="openModal('${rec.id}')" class="group relative block w-24 h-8 rounded border border-slate-200 overflow-hidden bg-slate-900">
+              <img src="${rec.annotatedUrl}" alt="Thumbnail" class="w-full h-full object-cover group-hover:scale-105 transition" />
+            </button>
+          </td>
+          <td class="py-2.5 px-3">
+            <div class="font-medium text-slate-800 truncate max-w-[160px]" title="${escapeHtml(rec.fileName)}">${escapeHtml(rec.fileName)}</div>
+          </td>
+          <td class="py-2.5 px-3">
+            <select onchange="updateRecordField('${rec.id}', 'mode', this.value)" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              ${modeOpts}
+            </select>
+          </td>
+          <td class="py-2.5 px-3">
+            <select onchange="updateRecordField('${rec.id}', 'freq', Number(this.value))" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              ${freqOpts}
+            </select>
+          </td>
+          <td class="py-2.5 px-3">
+            <div class="flex items-center gap-1">
+              <input type="number" min="-10" max="120" step="5" value="${rec.db}" onchange="updateRecordField('${rec.id}', 'db', Number(this.value))" class="w-16 px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500" />
+              <span class="text-slate-400">dB</span>
+            </div>
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${rec.pasienOn ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'}">
+              ${rec.pasienOn ? 'ON' : 'OFF'}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${rec.stimOn ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-400'}">
+              ${rec.stimOn ? 'ON' : 'OFF'}
+            </span>
+          </td>
+          <td class="py-2.5 px-3">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${status.badgeClass}">
+              <span class="w-1.5 h-1.5 rounded-full ${status.dotClass}"></span>
+              ${status.label}
+            </span>
+          </td>
+          <td class="py-2.5 px-3">
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-mono-tech font-semibold ${clarity.cls}">
+              ${clarity.text}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <button type="button" onclick="deleteRecord('${rec.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Hapus baris">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateRecordField(id, field, value) {
+      const rec = RECORDS.find(r => r.id === id);
+      if (!rec) return;
+      rec[field] = value;
+      updateChart();
+    }
+
+    function deleteRecord(id) {
+      const idx = RECORDS.findIndex(r => r.id === id);
+      if (idx !== -1) {
+        RECORDS.splice(idx, 1);
+        renderAll();
+        showToast('Baris data dihapus.', 'info');
+      }
+    }
+
+    function clearAllRecords() {
+      RECORDS.length = 0;
+      renderAll();
+      showToast('Semua data direset.', 'info');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // MODAL PREVIEW
+    // =========================================================================
+    function openModal(id) {
+      const rec = RECORDS.find(r => r.id === id);
+      if (!rec) return;
+      document.getElementById('modalTitle').textContent = rec.fileName;
+      document.getElementById('modalSubtitle').textContent =
+        `${rec.mode} | ${rec.freq} Hz | ${rec.db} dB — Kejelasan: ${getClarityBadge(rec.clarityPct).text}`;
+      document.getElementById('modalImage').src = rec.annotatedUrl;
+      document.getElementById('previewModal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('previewModal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // CHART.JS CLINICAL AUDIOGRAM (AUTO-PLOT X / O + SEDANG DICEK)
+    // =========================================================================
+    function initChart() {
+      const ctx = document.getElementById('audiogramChart').getContext('2d');
+      audiogramChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: FREQ_OPTIONS.map(f => `${f} Hz`),
+          datasets: [
+            {
+              label: 'Telinga Kiri (X - Valid)',
+              data: FREQ_OPTIONS.map(() => null),
+              borderColor: '#2563eb',
+              backgroundColor: '#2563eb',
+              pointStyle: 'crossRot',
+              pointRadius: 9,
+              pointHoverRadius: 11,
+              pointBorderWidth: 3,
+              borderWidth: 2,
+              spanGaps: true,
+              tension: 0.1
+            },
+            {
+              label: 'Telinga Kanan (O - Valid)',
+              data: FREQ_OPTIONS.map(() => null),
+              borderColor: '#ef4444',
+              backgroundColor: '#ffffff',
+              pointStyle: 'circle',
+              pointRadius: 8,
+              pointHoverRadius: 10,
+              pointBorderWidth: 3,
+              borderWidth: 2,
+              spanGaps: true,
+              tension: 0.1
+            },
+            {
+              label: 'Sedang Dicek / Belum Valid',
+              data: FREQ_OPTIONS.map(() => null),
+              borderColor: '#94a3b8',
+              backgroundColor: '#cbd5e1',
+              pointStyle: 'rectRounded',
+              pointRadius: 6,
+              pointHoverRadius: 8,
+              pointBorderWidth: 2,
+              borderWidth: 0,
+              showLine: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              reverse: true,
+              min: -10,
+              max: 120,
+              ticks: {
+                stepSize: 10,
+                callback: (v) => `${v} dB`
+              },
+              title: {
+                display: true,
+                text: 'Intensitas (dB HL)',
+                font: { size: 11, weight: '600' }
+              },
+              grid: { color: '#f1f5f9' }
+            },
+            x: {
+              title: {
+                display: true,
+                text: 'Frekuensi (Hz)',
+                font: { size: 11, weight: '600' }
+              },
+              grid: { color: '#f1f5f9' }
+            }
+          },
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { usePointStyle: true, boxWidth: 10, font: { size: 11 } }
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y} dB HL`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function updateChart() {
+      if (!audiogramChart) return;
+      const leftValid = {};
+      const rightValid = {};
+      const pendingMap = {};
+
+      RECORDS.forEach(rec => {
+        const isValid = rec.pasienOn && rec.stimOn;
+        if (isValid) {
+          const isLeft = rec.mode === 'ACL' || rec.mode === 'BCL';
+          const target = isLeft ? leftValid : rightValid;
+          if (target[rec.freq] === undefined || rec.db < target[rec.freq]) {
+            target[rec.freq] = rec.db;
+          }
+        } else {
+          pendingMap[rec.freq] = rec.db;
+        }
+      });
+
+      audiogramChart.data.datasets[0].data = FREQ_OPTIONS.map(f => leftValid[f] ?? null);
+      audiogramChart.data.datasets[1].data = FREQ_OPTIONS.map(f => rightValid[f] ?? null);
+      audiogramChart.data.datasets[2].data = FREQ_OPTIONS.map(f => pendingMap[f] ?? null);
+      audiogramChart.update();
+    }
+
+    // =========================================================================
+    // CLEAN SHEETJS EXCEL (.XLSX) EXPORT WITH KEJELASAN GAMBAR COLUMN
+    // =========================================================================
+    function exportToExcel() {
+      if (!window.XLSX) {
+        showToast('Library Excel belum termuat.', 'error');
+        return;
+      }
+      if (RECORDS.length === 0) {
+        showToast('Tidak ada data untuk diekspor.', 'warning');
+        return;
+      }
+
+      const rows = [
+        ['LAPORAN HASIL PEMERIKSAAN AUDIOMETRI — HARMONIC X3'],
+        [],
+        ['No', 'Mode', 'Frekuensi (Hz)', 'Intensitas (dB)', 'Respon Pasien', 'Stimulus', 'Status Klinis', 'Kejelasan Gambar', 'Sumber Foto']
+      ];
+
+      RECORDS.forEach((r, i) => {
+        rows.push([
+          i + 1,
+          r.mode,
+          r.freq,
+          r.db,
+          r.pasienOn ? 'ON' : 'OFF',
+          r.stimOn ? 'ON' : 'OFF',
+          getStatusInfo(r).label,
+          getClarityBadge(r.clarityPct).text,
+          r.fileName
+        ]);
+      });
+
+      const ws1 = XLSX.utils.aoa_to_sheet(rows);
+      ws1['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }];
+      ws1['!cols'] = [
+        { wch: 6 },
+        { wch: 9 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 12 },
+        { wch: 32 },
+        { wch: 22 },
+        { wch: 32 }
+      ];
+
+      const leftMap = {}, rightMap = {};
+      RECORDS.forEach(r => {
+        if (!(r.pasienOn && r.stimOn)) return;
+        const target = (r.mode === 'ACL' || r.mode === 'BCL') ? leftMap : rightMap;
+        if (target[r.freq] === undefined || r.db < target[r.freq]) target[r.freq] = r.db;
+      });
+
+      const summaryRows = [
+        ['RINGKASAN AMBANG DENGAR VALID (dB HL)'],
+        [],
+        ['Frekuensi (Hz)', 'Telinga Kiri (ACL / BCL)', 'Telinga Kanan (ACR / BCR)']
+      ];
+
+      FREQ_OPTIONS.forEach(f => {
+        summaryRows.push([
+          f,
+          leftMap[f] !== undefined ? `${leftMap[f]} dB` : '-',
+          rightMap[f] !== undefined ? `${rightMap[f]} dB` : '-'
+        ]);
+      });
+
+      const ws2 = XLSX.utils.aoa_to_sheet(summaryRows);
+      ws2['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }];
+      ws2['!cols'] = [{ wch: 18 }, { wch: 26 }, { wch: 26 }];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws1, 'Hasil_Audiometri');
+      XLSX.utils.book_append_sheet(wb, ws2, 'Ringkasan_Audiogram');
+
+      const today = new Date().toISOString().split('T')[0];
+      const outName = `Hasil_Audiometri_HarmonicX3_${today}.xlsx`;
+      XLSX.writeFile(wb, outName);
+      showToast(`File ${outName} berhasil diunduh!`, 'success');
+    }
+  </script>
+</body>
+</html>
