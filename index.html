@@ -1,132 +1,1343 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Harmonic X3 — Pembaca LCD AC</title>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<style>
-:root{--ink:#102039;--muted:#607089;--line:#dce5ef;--blue:#2864dc;--bg:#f3f6fb;--green:#16845b;--amber:#a45a00;--red:#b42336}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}header{background:#14223b;color:white;padding:18px 24px;position:sticky;top:0;z-index:2;box-shadow:0 4px 16px #12213b25}.wrap{max-width:1320px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}.brand h1{font-size:19px;margin:0}.brand p{font-size:12px;color:#c8d5e8;margin:3px 0 0}.actions{display:flex;gap:8px;flex-wrap:wrap}button,.btn{border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer}.primary{background:#16d6b2;color:#062d35}.secondary{background:#e8eef8;color:#182844}.danger{background:#ffeaed;color:#a31227}button:disabled{opacity:.45;cursor:not-allowed}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 16px;box-shadow:0 8px 24px #1933530b}.card h2{font-size:16px;margin:0 0 5px}.hint{color:var(--muted);font-size:12px;margin:3px 0 14px}.drop{min-height:140px;border:2px dashed #aabbd1;border-radius:14px;background:#f9fbfe;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;cursor:pointer}.drop:hover,.drop.over{border-color:var(--blue);background:#eff5ff}.drop strong{font-size:15px}.drop span{font-size:12px;color:var(--muted);margin-top:5px}.progress{height:8px;background:#e6edf5;border-radius:20px;overflow:hidden;margin-top:13px}.progress>div{height:100%;background:var(--blue);width:0;transition:width .2s}.note{background:#fff8e7;border:1px solid #f0d28b;border-radius:10px;padding:10px 12px;color:#654611;font-size:12px;margin-top:12px}.statusline{font-size:12px;color:var(--muted);margin-top:8px}.grid{display:grid;grid-template-columns:1fr;gap:16px}.chartbox{height:340px}.tablewrap{overflow:auto}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}table{border-collapse:collapse;width:100%;min-width:1250px;font-size:12px}th{background:#eff3f8;color:#40516b;text-align:left;font-size:11px;position:sticky;top:0}th,td{padding:8px;border-bottom:1px solid #e8edf4;vertical-align:middle}tr:hover td{background:#fbfdff}input,select{font:inherit;border:1px solid #cbd6e3;border-radius:7px;padding:6px 7px;background:white;color:#14233d}select{max-width:150px}.tiny{font-size:11px;color:var(--muted)}.pill{display:inline-block;padding:4px 8px;border-radius:99px;font-weight:700;font-size:11px;white-space:nowrap}.ok{background:#e7f7ef;color:#116447}.warn{background:#fff3d6;color:#805000}.bad{background:#ffeaed;color:#a31227}.neutral{background:#edf1f6;color:#526177}.thumb{width:105px;height:36px;object-fit:cover;border-radius:5px;border:1px solid #d5dfeb;cursor:pointer}.raw{max-width:210px;color:#64748b;white-space:normal;word-break:break-word}.foot{font-size:11px;color:#708097;padding:4px 0 18px}.empty{text-align:center;color:#8290a5;padding:34px}.modal{position:fixed;inset:0;background:#081427d9;display:none;align-items:center;justify-content:center;padding:20px;z-index:10}.modal.show{display:flex}.modalbox{background:white;border-radius:14px;max-width:1000px;max-height:90vh;padding:14px;overflow:auto}.modal img{max-width:100%;max-height:75vh;display:block}.close{float:right}.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.metric{font-variant-numeric:tabular-nums}.help{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;color:var(--muted);font-size:12px}@media(max-width:700px){.wrap{padding:12px}.card{padding:14px}.chartbox{height:280px}header{padding:14px}}
-</style></head>
-<body>
-<header><div class="top wrap" style="padding:0"><div class="brand"><h1>Harmonic X3 · Pembaca LCD AC</h1><p>Ruang lingkup Minori: ACL/ACR · 1000–4000 Hz · 5/10/15/20 dB · MSK OFF</p></div><div class="actions"><button id="exportBtn" class="primary" disabled>Ekspor Excel (.xlsx)</button><button id="clearBtn" class="secondary" disabled>Hapus semua</button></div></div></header>
-<main class="wrap">
-<section class="card"><h2>1 · Tambahkan foto LCD</h2><p class="hint">Bisa pilih beberapa foto sekaligus. Analisis dibatasi ke ACL/ACR, 1000/2000/3000/4000 Hz, intensitas 5/10/15/20 dB. MSK dianggap OFF sesuai protokol Minori.</p><label id="drop" class="drop"><input id="files" type="file" accept="image/*" multiple hidden><strong>Pilih foto atau seret ke area ini</strong><span>JPEG, PNG, atau WebP · analisis berjalan di browser</span></label><div id="progressWrap" class="progress" hidden><div id="progress"></div></div><div id="progressText" class="statusline"></div><div class="note"><b>Penting:</b> angka kualitas foto di bawah bukan persentase akurasi OCR. Hasil OCR dan status indikator harus diperiksa sebelum dipakai. Jika tulisan tidak terbaca, aplikasi membiarkan nilai kosong—tidak mengisinya dengan angka tebakan.</div></section>
-<section class="card"><div class="toolbar"><div><h2>2 · Audiogram (data yang sudah dikonfirmasi)</h2><div class="hint" style="margin-bottom:0">Hanya titik ACL/ACR pada frekuensi 1000, 2000, 3000, 4000 Hz. Titik masuk setelah respon dan stimulus dikonfirmasi ON.</div></div><span id="count" class="pill neutral">0 foto</span></div><div class="chartbox"><canvas id="chart"></canvas></div></section>
-<section class="card"><div class="toolbar"><div><h2>3 · Hasil pembacaan dan koreksi</h2><div class="hint" style="margin-bottom:0">Periksa setiap kolom. Pilihan “Tidak diketahui” dipakai jika foto tidak cukup membuktikan statusnya.</div></div><span class="tiny">Urutan dB, MSK, pasien, dan stimulus dapat dikoreksi sebelum ekspor.</span></div><div class="tablewrap"><table><thead><tr><th>No</th><th>LCD</th><th>Nama file</th><th>Mode</th><th>Frekuensi</th><th>Nada</th><th>Intensitas</th><th>MSK (protokol)</th><th>Respon pasien</th><th>Stimulus</th><th>Status</th><th>Kualitas foto*</th><th>OCR mentah</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="14" class="empty">Belum ada foto. Unggah foto LCD untuk memulai.</td></tr></tbody></table></div><div class="help">* Kualitas foto adalah indikator teknis, bukan peluang data benar. MSK ditetapkan OFF mengikuti protokol Minori (bukan dibaca dari foto). Stimulus yang tidak terbukti dari foto tetap “Tidak diketahui”. Baris BC atau nilai di luar ruang lingkup tidak dimasukkan ke ringkasan.</div></section>
-<div class="foot">Aplikasi ini membantu pencatatan dari foto. Jangan gunakan hasil yang belum diverifikasi sebagai keputusan klinis.</div>
-</main>
-<div id="modal" class="modal"><div class="modalbox"><button class="secondary close" id="closeModal">Tutup</button><h3 id="modalTitle">Preview</h3><img id="modalImg" alt="Foto LCD"></div></div>
-<script>
-'use strict';
-// Domain pemeriksaan yang dikonfirmasi Minori. Nilai di luar daftar ditolak, bukan dibulatkan.
-const FREQS=[1000,2000,3000,4000];
-const DB_VALUES=[5,10,15,20];
-const records=[];let chart;
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function toast(s){$('progressText').textContent=s;}
-function init(){
-  $('drop').addEventListener('click',e=>{if(e.target.tagName!=='INPUT')$('files').click()});
-  $('files').addEventListener('change',async e=>{await processFiles([...e.target.files]);e.target.value=''});
-  $('drop').addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
-  $('drop').addEventListener('dragleave',()=>$('drop').classList.remove('over'));
-  $('drop').addEventListener('drop',async e=>{e.preventDefault();$('drop').classList.remove('over');await processFiles([...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')))});
-  $('exportBtn').onclick=exportXlsx;$('clearBtn').onclick=()=>{records.length=0;render()};
-  $('closeModal').onclick=()=>$('modal').classList.remove('show');$('modal').onclick=e=>{if(e.target===$('modal'))$('modal').classList.remove('show')};
-  initChart();
-}
-function initChart(){if(!window.Chart)return;chart=new Chart($('chart'),{type:'scatter',data:{datasets:[
- {label:'ACL · telinga kiri',data:[],borderColor:'#2563eb',backgroundColor:'#2563eb',pointStyle:'crossRot',pointRadius:8},
- {label:'ACR · telinga kanan',data:[],borderColor:'#e5484d',backgroundColor:'#fff',pointStyle:'circle',pointRadius:7,borderWidth:2}
-]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{type:'linear',min:900,max:4100,title:{display:true,text:'Frekuensi (Hz)'},ticks:{stepSize:500,callback:v=>FREQS.includes(Number(v))?v:''}},y:{reverse:true,min:0,max:25,title:{display:true,text:'Intensitas (dB)'},ticks:{stepSize:5}}},plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.x} Hz, ${c.parsed.y} dB`}}}}})}
-function imageFromFile(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>res({im,url:u});im.onerror=rej;im.src=u})}
-function autoCrop(img){
-  const max=900,scale=Math.min(1,max/img.width),w=Math.max(80,Math.round(img.width*scale)),h=Math.max(50,Math.round(img.height*scale));
-  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
-  const rh=new Int32Array(h),cw=new Int32Array(w);let n=0;
-  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){let i=(y*w+xx)*4,r=d[i],g=d[i+1],b=d[i+2];if(g>125&&r>95&&g-b>48&&r-b>35){rh[y]++;cw[xx]++;n++}}
-  let x0=0,y0=0,x1=w-1,y1=h-1;
-  if(n>w*h*.025){let mr=Math.max(...rh),mc=Math.max(...cw);for(let y=0;y<h;y++)if(rh[y]>mr*.18){y0=y;break}for(let y=h-1;y>=0;y--)if(rh[y]>mr*.18){y1=y;break}for(let xx=0;xx<w;xx++)if(cw[xx]>mc*.18){x0=xx;break}for(let xx=w-1;xx>=0;xx--)if(cw[xx]>mc*.18){x1=xx;break}
-    const ratio=(x1-x0+1)/Math.max(1,y1-y0+1);if(ratio<2.1||ratio>7){x0=0;y0=0;x1=w-1;y1=h-1}else{const px=Math.round((x1-x0)*.018),py=Math.round((y1-y0)*.04);x0=Math.max(0,x0-px);x1=Math.min(w-1,x1+px);y0=Math.max(0,y0-py);y1=Math.min(h-1,y1+py)}}
-  const crop=document.createElement('canvas');crop.width=1000;crop.height=Math.max(180,Math.round(1000*(y1-y0+1)/(x1-x0+1)));crop.getContext('2d').drawImage(img,x0/scale,y0/scale,(x1-x0+1)/scale,(y1-y0+1)/scale,0,0,crop.width,crop.height);return crop;
-}
-function binarize(crop){const w=crop.width,h=crop.height,c=document.createElement('canvas');c.width=w*2;c.height=h*2;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(crop,0,0,c.width,c.height);const im=ctx.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2];const v=gray<145?0:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}ctx.putImageData(im,0,0);return c}
-function cropBand(canvas,y0,y1){const c=document.createElement('canvas');c.width=canvas.width;c.height=Math.max(1,Math.round(canvas.height*(y1-y0)));c.getContext('2d').drawImage(canvas,0,Math.round(canvas.height*y0),canvas.width,c.height,0,0,c.width,c.height);return c}
-async function recognize(canvas,whitelist){if(!window.Tesseract)throw new Error('OCR belum termuat. Pastikan koneksi internet aktif.');const result=await Tesseract.recognize(canvas,'eng',{tessedit_pageseg_mode:'7',tessedit_char_whitelist:whitelist||'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'});return {text:(result.data.text||'').trim(),confidence:Number(result.data.confidence||0)}}
-function norm(s){return s.toUpperCase().replace(/[|]/g,'I').replace(/[—–]/g,'-').replace(/\s+/g,' ')}
-function parseTop(text){
-  // Jangan mengubah huruf D menjadi angka 0 di seluruh teks: D adalah bagian dari "dB".
-  // Koreksi karakter OCR diterapkan hanya pada bagian angka yang sudah dipisahkan.
-  const t=norm(text),compact=t.replace(/[^A-Z0-9+-]/g,'');
-  let mode=null;const mm=compact.match(/(ACL|ACR|BCL|BCR)/);if(mm)mode=mm[1];
-  let freq=null,tone=null,db=null;
-  const hzMatch=t.match(/H\s*[Z2]/);
-  if(hzMatch){
-    const hzPos=t.indexOf(hzMatch[0]);
-    let left=t.slice(0,hzPos);if(mode)left=left.replace(mode,'');
-    let digits=left.replace(/[^0-9OQGSIIL]/g,'').replace(/[OQG]/g,'0').replace(/[SIIL]/g,'1');
-    let candidate=digits.slice(-4);let n=Number(candidate);
-    if(!FREQS.includes(n)&&candidate.length===4&&candidate[0]==='0')n=Number(candidate.slice(1));
-    if(FREQS.includes(n))freq=n;
-
-    const tail=t.slice(hzPos+hzMatch[0].length).replace(/\s+/g,'').replace(/[^A-Z0-9+-]/g,'');
-    const toneMatch=tail.match(/^([CP])/);if(toneMatch)tone=toneMatch[1];
-    const afterTone=toneMatch?tail.slice(1):tail;
-    const dbMatch=afterTone.match(/^([+-]?[0-9OQGSIIL]{1,3})(?:DB|D8|D|8B)/);
-    if(dbMatch){
-      const numberText=dbMatch[1].replace(/[OQG]/g,'0').replace(/[SIIL]/g,'1');
-      const value=Number(numberText);if(Number.isFinite(value)&&DB_VALUES.includes(value))db=value;
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harmonic X3 — PT Minori SOP Analyzer &amp; Excel Exporter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(180deg, #f1f5f9 0%, #f8fafc 100%);
+      color: #0f172a;
     }
-  }
-  // Fallback tetap dibatasi pada baris pertama, dan mempertahankan D/B sebagai satuan.
-  if(db===null){
-    const compactTop=t.replace(/\s+/g,'').replace(/[^A-Z0-9+-]/g,'');
-    const m=compactTop.match(/([+-]?[0-9OQGSIIL]{1,3})(?:DB|D8|D|8B)/);
-    if(m){const value=Number(m[1].replace(/[OQG]/g,'0').replace(/[SIIL]/g,'1'));if(DB_VALUES.includes(value))db=value}
-  }
-  return {mode,freq,tone,db};
-}
-function parseMsk(text){const t=norm(text).replace(/[OQDG]/g,'0').replace(/[SIIL]/g,'1').replace(/\s+/g,'');if(!/MSK/.test(t))return {status:'Tidak diketahui',value:''};if(/MSK:?--/.test(t))return {status:'OFF',value:''};if(/MSK/.test(t)&&/WN/.test(t)){const m=t.match(/WN:?(-?\d{1,3})?D?B?/);return {status:'ON',value:m&&m[1]?`WN ${m[1]} dB`:'WN (nilai perlu cek'}};return {status:'Tidak diketahui',value:''}}
-function imageMetrics(canvas){const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d',{willReadFrequently:true}),im=ctx.getImageData(0,0,w,h),d=im.data;let sum=0,sum2=0,n=0,dark=0;for(let y=2;y<h-2;y+=2)for(let x=2;x<w-2;x+=2){const i=(y*w+x)*4,g=.299*d[i]+.587*d[i+1]+.114*d[i+2];const lap=Math.abs(4*g-.299*d[i-4]- .587*d[i-3]- .114*d[i-2]-.299*d[i+4]-.587*d[i+5]-.114*d[i+6]-.299*d[i-w*4]- .587*d[i-w*4+1]-.114*d[i-w*4+2]-.299*d[i+w*4]-.587*d[i+w*4+1]-.114*d[i+w*4+2]);sum+=lap;sum2+=lap*lap;n++;if(g<115)dark++}const mean=sum/Math.max(1,n),variance=sum2/Math.max(1,n)-mean*mean;const score=Math.max(0,Math.min(100,Math.round(variance/2.5)));return {score,variance,darkRatio:dark/Math.max(1,n)}}
-function thresholdMask(canvas){const c=document.createElement('canvas');c.width=canvas.width;c.height=canvas.height;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0);const im=ctx.getImageData(0,0,c.width,c.height),d=im.data,b=new Uint8Array(c.width*c.height);for(let i=0,j=0;i<d.length;i+=4,j++){const r=d[i],g=d[i+1],bl=d[i+2];b[j]=(r<150&&g<175&&bl<130)?1:0}return {b,w:c.width,h:c.height}}
-function darkRatio(mask,x0,x1,y0,y1){let hit=0,total=0;const {b,w,h}=mask;for(let y=Math.floor(h*y0);y<Math.min(h,Math.ceil(h*y1));y++)for(let x=Math.floor(w*x0);x<Math.min(w,Math.ceil(w*x1));x++){hit+=b[y*w+x];total++}return total?hit/total:0}
-function detectPatient(mask){const ratio=darkRatio(mask,.025,.115,.54,.93);if(ratio>.20)return {value:'ON',ratio};if(ratio<.035)return {value:'OFF',ratio};return {value:'Tidak diketahui',ratio}}
-function detectStimulus(mask,db){
-  // Hanya menghasilkan ON bila ditemukan jejak vertikal yang cukup meyakinkan.
-  // Tidak ditemukannya bar bukan bukti OFF: pada dB rendah/negatif bar bisa kecil/tidak tampak.
-  const {b,w,h}=mask;const x0=Math.floor(w*.57),x1=Math.floor(w*.96),y0=Math.floor(h*.64),y1=Math.floor(h*.94);const col=new Int32Array(x1-x0);
-  for(let x=x0;x<x1;x++)for(let y=y0;y<y1;y++)col[x-x0]+=b[y*w+x];
-  const groups=[];let start=-1,last=-1;for(let i=0;i<col.length;i++){if(col[i]>=3){if(start<0)start=i;last=i}else if(start>=0&&i-last>2){groups.push([start,last]);start=-1;last=-1}}if(start>=0)groups.push([start,last]);
-  let candidates=0;for(const [a,z] of groups){const width=z-a+1;if(width<2||width>w*.028)continue;let top=y1,bottom=y0;for(let x=x0+a;x<=x0+z;x++)for(let y=y0;y<y1;y++)if(b[y*w+x]){top=Math.min(top,y);bottom=Math.max(bottom,y)}if(bottom-top>h*.055)candidates++}
-  if(candidates>0)return {value:'ON',bars:candidates};
-  return {value:'Tidak diketahui',bars:0};
-}
-function dataUrl(c){return c.toDataURL('image/jpeg',.88)}
-async function analyze(file){const {im,url}=await imageFromFile(file);const crop=autoCrop(im),binary=binarize(crop),topBand=cropBand(binary,.08,.49),bottomBand=cropBand(binary,.50,.98);let top={text:'',confidence:0},bottom={text:'',confidence:0};
-  try{top=await recognize(topBand,'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-:.');bottom=await recognize(bottomBand,'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-:.')}catch(e){console.warn(e)}
-  const parsed=parseTop(top.text),metrics=imageMetrics(crop),mask=thresholdMask(crop),patient=detectPatient(mask),stim=detectStimulus(mask,parsed.db);
-  const outOfScope=parsed.mode==='BCL'||parsed.mode==='BCR';
-  const modeInScope=['ACL','ACR'].includes(parsed.mode)?parsed.mode:'';
-  const rawText=`Baris 1: ${top.text||'(kosong)'} | Baris 2: ${bottom.text||'(kosong)'}${outOfScope?` | Mode ${parsed.mode} terdeteksi, di luar cakupan Minori`:''}`;
-  return {id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),fileName:file.name,preview:dataUrl(crop),source:url,mode:modeInScope,freq:parsed.freq||'',tone:parsed.tone||'',db:parsed.db===null?'':parsed.db,mskStatus:'OFF',mskValue:'sesuai protokol Minori',patient:patient.value,stimulus:stim.value,quality:metrics.score,raw:rawText,ocrConf:Math.round((top.confidence+bottom.confidence)/2),stamp:new Date().toLocaleString('id-ID'),manual:false,outOfScope};}
-async function processFiles(files){if(!files.length)return;$('progressWrap').hidden=false;let done=0;for(const f of files){$('progressText').textContent=`Menganalisis ${f.name}…`;try{records.push(await analyze(f))}catch(e){console.error(e);records.push({id:String(Date.now()+Math.random()),fileName:f.name,preview:'',mode:'',freq:'',tone:'',db:'',mskStatus:'Tidak diketahui',mskValue:'',patient:'Tidak diketahui',stimulus:'Tidak diketahui',quality:0,raw:'Gagal menganalisis gambar',ocrConf:0,stamp:new Date().toLocaleString('id-ID')})}done++;$('progress').style.width=Math.round(done/files.length*100)+'%'}$('progressText').textContent=`Selesai: ${done} foto. Periksa dan koreksi hasil sebelum ekspor.`;setTimeout(()=>$('progressWrap').hidden=true,1500);render()}
-function statusOf(r){if(r.patient==='ON'&&r.stimulus==='ON')return ['Respon + stimulus terdeteksi','ok'];if(r.patient==='ON'&&r.stimulus==='OFF')return ['Respon tanpa stimulus','warn'];if(r.patient==='OFF'&&r.stimulus==='ON')return ['Stimulus tanpa respon','neutral'];if(r.patient==='ON'&&r.stimulus==='Tidak diketahui')return ['Respon; stimulus belum pasti','warn'];return ['Perlu verifikasi','neutral']}
-function options(vals,current,placeholder='Pilih…'){return `<option value="">${placeholder}</option>`+vals.map(v=>`<option value="${esc(v)}" ${String(current)===String(v)?'selected':''}>${esc(v)}</option>`).join('')}
-function selectHtml(r,k,vals,placeholder){return `<select data-id="${esc(r.id)}" data-key="${k}">${options(vals,r[k],placeholder)}</select>`}
-function render(){const body=$('rows');if(!records.length){body.innerHTML='<tr><td colspan="14" class="empty">Belum ada foto. Unggah foto LCD untuk memulai.</td></tr>'}else body.innerHTML=records.map((r,i)=>{const [status,cls]=statusOf(r);const qualityLabel=r.quality>=65?'Cukup jelas':r.quality>=35?'Perlu cek':'Kurang jelas';return `<tr>
-<td>${i+1}</td><td>${r.preview?`<img class="thumb" data-preview="${esc(r.id)}" src="${r.preview}" alt="Preview LCD">`:'—'}</td><td title="${esc(r.fileName)}">${esc(r.fileName)}</td>
-<td>${selectHtml(r,'mode',['ACL','ACR'],'Belum terbaca')}</td>
-<td>${selectHtml(r,'freq',FREQS,'Belum terbaca')}</td><td>${selectHtml(r,'tone',['C','P','Tidak diketahui'],'Belum terbaca')}</td>
-<td>${selectHtml(r,'db',DB_VALUES,'Belum terbaca')} dB</td>
-<td><span class="pill neutral">OFF</span><div class="tiny">protokol Minori</div></td>
-<td>${selectHtml(r,'patient',['ON','OFF','Tidak diketahui'],'Periksa')}</td><td>${selectHtml(r,'stimulus',['ON','OFF','Tidak diketahui'],'Periksa')}</td><td><span class="pill ${cls}">${status}</span></td>
-<td><span class="pill ${r.quality>=65?'ok':r.quality>=35?'warn':'bad'}">${r.quality}/100 · ${qualityLabel}</span><div class="tiny">bukan akurasi baca</div></td><td class="raw">${esc(r.raw)}</td><td><button class="danger" data-delete="${esc(r.id)}" title="Hapus">×</button></td></tr>`}).join('');
-  body.querySelectorAll('[data-id]').forEach(el=>{const ev=el.tagName==='INPUT'?'change':'change';el.addEventListener(ev,()=>{const r=records.find(x=>x.id===el.dataset.id);if(!r)return;r[el.dataset.key]=el.dataset.key==='db'?(el.value===''?'':Number(el.value)):el.value;r.manual=true;renderChart()})});body.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{const i=records.findIndex(r=>r.id===b.dataset.delete);if(i>=0)records.splice(i,1);render()});body.querySelectorAll('[data-preview]').forEach(im=>im.onclick=()=>{const r=records.find(x=>x.id===im.dataset.preview);$('modalTitle').textContent=r.fileName;$('modalImg').src=r.preview;$('modal').classList.add('show')});$('count').textContent=`${records.length} foto`;$('exportBtn').disabled=!records.length;$('clearBtn').disabled=!records.length;renderChart()}
-function renderChart(){if(!chart)return;const map={'ACL':0,'ACR':1};const d=[[],[]];for(const r of records){if(!['ACL','ACR'].includes(r.mode)||!['ON'].includes(r.patient)||r.stimulus!=='ON'||!FREQS.includes(Number(r.freq))||!DB_VALUES.includes(Number(r.db)))continue;d[map[r.mode]].push({x:Number(r.freq),y:Number(r.db)})}chart.data.datasets.forEach((s,i)=>s.data=d[i]);chart.update()}
-function exportXlsx(){if(!window.XLSX){alert('Komponen Excel belum termuat. Periksa koneksi internet.');return}const header=['No','Waktu analisis','Nama file','Mode','Frekuensi (Hz)','Nada','Intensitas (dB)','MSK status','MSK nilai tampil','Respon pasien','Stimulus','Status pencatatan','Skor kualitas foto (bukan akurasi)','OCR baris LCD'];const rows=[['HARMONIC X3 — HASIL PEMBACAAN FOTO'],[],header];records.forEach((r,i)=>rows.push([i+1,r.stamp,r.fileName,r.mode||(r.outOfScope?'BC (di luar cakupan)':'Belum terbaca'),r.freq||'Belum terbaca',r.tone||'Belum terbaca',r.db===''?'Belum terbaca':r.db,r.mskStatus,r.mskValue,r.patient,r.stimulus,statusOf(r)[0],r.quality,r.raw]));const ws=XLSX.utils.aoa_to_sheet(rows);ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:13}}];ws['!cols']=[{wch:6},{wch:22},{wch:34},{wch:13},{wch:17},{wch:13},{wch:17},{wch:16},{wch:20},{wch:18},{wch:18},{wch:30},{wch:25},{wch:54}];ws['!autofilter']={ref:`A3:N${rows.length}`};
-  const summary=[['RINGKASAN DATA TERKONFIRMASI'],[],['Mode','Frekuensi (Hz)','Intensitas (dB)','Nama file']];for(const r of records)if(['ACL','ACR'].includes(r.mode)&&r.patient==='ON'&&r.stimulus==='ON'&&FREQS.includes(Number(r.freq))&&DB_VALUES.includes(Number(r.db)))summary.push([r.mode,Number(r.freq),Number(r.db),r.fileName]);if(summary.length===3)summary.push(['Belum ada baris terkonfirmasi.','','','']);const ws2=XLSX.utils.aoa_to_sheet(summary);ws2['!merges']=[{s:{r:0,c:0},e:{r:0,c:3}}];ws2['!cols']=[{wch:15},{wch:18},{wch:18},{wch:34}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Log_Foto');XLSX.utils.book_append_sheet(wb,ws2,'Data_Terkonfirmasi');XLSX.writeFile(wb,`HarmonicX3_${new Date().toISOString().slice(0,10)}.xlsx`)}
-document.addEventListener('DOMContentLoaded',init);
-</script>
-</body></html>
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .drop-active {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+      transform: scale(1.005);
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .card-elevated {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Image Preview Modal -->
+  <div id="previewModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70">
+        <div>
+          <h3 id="modalTitle" class="font-bold text-slate-900 text-sm">Preview Auto-Crop LCD</h3>
+          <p id="modalSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button id="closeModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 bg-slate-950 flex items-center justify-center">
+        <img id="modalImage" src="" alt="Preview LCD" class="max-h-[55vh] w-auto rounded-lg border border-slate-800 object-contain shadow-lg" />
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs text-slate-600">
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> Respon Pasien</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-blue-500 inline-block"></span> Stimulus (Terkunci Kolom 7–8)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-400 inline-block"></span> Baris 1 (ACL/ACR, 1000–4000 Hz, 5–20 dB)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Harmonic X3 LCD Analyzer</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">SOP PT Minori</span>
+          </div>
+          <p class="text-xs text-slate-400">ACL/ACR &bull; 1000–4000 Hz &bull; 5–20 dB &bull; Export Excel</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="demoBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+          Simulasi 1-Klik
+        </button>
+        <button id="clearAllBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-rose-950/70 hover:text-rose-300 hover:border-rose-800 text-slate-300 border border-slate-700 transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          Reset
+        </button>
+        <button id="exportExcelBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          Export Excel (.xlsx)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Upload Card -->
+    <section class="card-elevated rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+          </span>
+          Upload Foto LCD Harmonic X3
+        </h2>
+        <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+          <input id="enableOcrToggle" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+          <span class="font-medium">Auto-Crop LCD &amp; Baca Teks Otomatis</span>
+        </label>
+      </div>
+
+      <label id="dropZone" for="fileInput" class="border-2 border-dashed border-slate-300 rounded-xl p-7 flex flex-col items-center justify-center text-center cursor-pointer hover:border-blue-500 hover:bg-blue-50/40 transition-all duration-200">
+        <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-600 flex items-center justify-center mb-3 shadow-inner">
+          <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-bold text-slate-800">Tarik &amp; lepas foto LCD ke sini, atau klik untuk pilih file</p>
+        <p class="text-xs text-slate-500 mt-1 max-w-2xl">
+          Terkalibrasi ketat untuk SOP PT Minori: <strong>ACL / ACR</strong>, frekuensi <strong>1000, 2000, 3000, 4000 Hz</strong>, intensitas <strong>5, 10, 15, 20 dB</strong>, dan <strong>Masking OFF</strong>.
+        </p>
+      </label>
+
+      <div id="progressBarWrap" class="hidden mt-3.5 bg-slate-100 rounded-xl p-3 border border-slate-200">
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1.5">
+          <span id="progressText">Memproses gambar...</span>
+          <span id="progressPercent" class="font-mono-tech text-blue-600">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-blue-600 to-indigo-500 transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Clinical Audiogram Chart -->
+    <section class="card-elevated rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i data-lucide="line-chart" class="w-3.5 h-3.5"></i>
+            </span>
+            Grafik Audiogram Klinis (1000–4000 Hz &bull; 5–20 dB)
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">Otomatis memplot <strong>X</strong> biru (ACL Valid), <strong>O</strong> merah (ACR Valid), dan titik abu-abu untuk posisi yang sedang dicek.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+          <span class="inline-flex items-center gap-1.5 font-semibold text-blue-700">
+            <span class="font-mono-tech font-bold text-sm leading-none">X</span> ACL Kiri (Valid)
+          </span>
+          <span class="text-slate-300">|</span>
+          <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600">
+            <span class="font-mono-tech font-bold text-sm leading-none">O</span> ACR Kanan (Valid)
+          </span>
+          <span class="text-slate-300">|</span>
+          <span class="inline-flex items-center gap-1.5 font-medium text-slate-500">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span> Belum Valid / Dicek
+          </span>
+        </div>
+      </div>
+      <div class="relative h-80 w-full">
+        <canvas id="audiogramChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Results Table -->
+    <section class="card-elevated rounded-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+            </span>
+            Log Hasil Analisis &amp; Koreksi Cepat
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">Klik thumbnail untuk melihat hasil auto-crop &amp; kotak deteksi. Edit kolom kapan saja jika diperlukan.</p>
+        </div>
+        <span id="rowCountBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">0 data</span>
+      </div>
+
+      <div class="overflow-x-auto table-scroll">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 font-semibold">
+              <th class="py-3 px-3 w-10 text-center">No</th>
+              <th class="py-3 px-3 w-24">Preview</th>
+              <th class="py-3 px-3">Nama File</th>
+              <th class="py-3 px-3 w-22">Mode</th>
+              <th class="py-3 px-3 w-26">Frekuensi</th>
+              <th class="py-3 px-3 w-24">Intensitas</th>
+              <th class="py-3 px-3 w-18 text-center">Pasien</th>
+              <th class="py-3 px-3 w-18 text-center">Stimulus</th>
+              <th class="py-3 px-3 w-44">Status Klinis</th>
+              <th class="py-3 px-3 w-32">Kejelasan</th>
+              <th class="py-3 px-3 w-12 text-center">Hapus</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTableBody" class="divide-y divide-slate-100">
+            <tr id="emptyStateRow">
+              <td colspan="11" class="py-12 text-center text-slate-400">
+                <div class="flex flex-col items-center justify-center gap-2">
+                  <i data-lucide="image-plus" class="w-8 h-8 text-slate-300"></i>
+                  <p class="text-sm font-medium text-slate-500">Belum ada foto LCD yang dianalisis</p>
+                  <p class="text-xs text-slate-400">Upload foto LCD Harmonic X3 atau klik tombol <strong>Simulasi 1-Klik</strong> di atas.</p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // PT MINORI EXACT SOP CONSTANTS
+    // - Mode: ACL, ACR (AC only)
+    // - Frequencies: 1000, 2000, 3000, 4000 Hz
+    // - Intensities: 5, 10, 15, 20 dB
+    // - Masking: Always OFF (--)
+    // =========================================================================
+    const RECORDS = [];
+    let audiogramChart = null;
+    const MODE_OPTIONS = ['ACL', 'ACR'];
+    const FREQ_OPTIONS = [1000, 2000, 3000, 4000];
+    const DB_OPTIONS = [5, 10, 15, 20];
+    const PASIEN_THRESHOLD = 0.10;
+
+    // Exact HD44780 5x7 dot-matrix digit templates
+    const HD44780_DIGITS = {
+      '0': [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+      '1': [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+      '2': [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111],
+      '3': [0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110],
+      '4': [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+      '5': [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+      '6': [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+      '7': [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+      '8': [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+      '9': [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
+      'd': [0b00001, 0b00001, 0b01101, 0b10011, 0b10001, 0b10011, 0b01101],
+      'B': [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110]
+    };
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      initChart();
+      bindEvents();
+    });
+
+    function bindEvents() {
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          handleFiles(Array.from(e.target.files));
+          fileInput.value = '';
+        }
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drop-active');
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('drop-active');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drop-active');
+        const files = Array.from(e.dataTransfer.files || []).filter(f => f.type.startsWith('image/'));
+        if (files.length > 0) {
+          handleFiles(files);
+        } else {
+          showToast('File harus berupa gambar (JPEG/PNG).', 'error');
+        }
+      });
+
+      document.getElementById('demoBtn').addEventListener('click', runDemoSimulation);
+      document.getElementById('exportExcelBtn').addEventListener('click', exportToExcel);
+      document.getElementById('clearAllBtn').addEventListener('click', clearAllRecords);
+      document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+      document.getElementById('previewModal').addEventListener('click', (e) => {
+        if (e.target.id === 'previewModal') closeModal();
+      });
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-600',
+        warning: 'bg-amber-600 text-white border-amber-500',
+        error: 'bg-rose-700 text-white border-rose-600'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border text-xs font-medium flex items-center gap-2 transition-all ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // AUTO-CROP YELLOW-GREEN LCD RECTANGLE
+    // =========================================================================
+    function autoCropLcdCanvas(img) {
+      const proxyMax = 640;
+      const pScale = img.width > proxyMax ? proxyMax / img.width : 1;
+      const pw = Math.max(80, Math.round(img.width * pScale));
+      const ph = Math.max(40, Math.round(img.height * pScale));
+
+      const pCanvas = document.createElement('canvas');
+      pCanvas.width = pw;
+      pCanvas.height = ph;
+      const pCtx = pCanvas.getContext('2d');
+      pCtx.drawImage(img, 0, 0, pw, ph);
+      const pData = pCtx.getImageData(0, 0, pw, ph).data;
+
+      const totalPx = pw * ph;
+      const mask = new Uint8Array(totalPx);
+      let totalHits = 0;
+
+      for (let i = 0; i < totalPx; i++) {
+        const idx = i * 4;
+        const r = pData[idx], g = pData[idx + 1], b = pData[idx + 2];
+        if (g > 130 && r > 100 && (g - b) > 60 && (r - b) > 40) {
+          mask[i] = 1;
+          totalHits++;
+        }
+      }
+
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (totalHits > totalPx * 0.01) {
+        const visited = new Uint8Array(totalPx);
+        const queue = new Int32Array(totalPx);
+        let bestArea = 0;
+        let bestBox = null;
+
+        for (let start = 0; start < totalPx; start++) {
+          if (!mask[start] || visited[start]) continue;
+          let head = 0, tail = 0;
+          queue[tail++] = start;
+          visited[start] = 1;
+
+          let minX = pw, maxX = 0, minY = ph, maxY = 0, area = 0;
+          while (head < tail) {
+            const cur = queue[head++];
+            const cx = cur % pw;
+            const cy = (cur / pw) | 0;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+            area++;
+
+            if (cx > 0) {
+              const nb = cur - 1;
+              if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; }
+            }
+            if (cx + 1 < pw) {
+              const nb = cur + 1;
+              if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; }
+            }
+            if (cy > 0) {
+              const nb = cur - pw;
+              if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; }
+            }
+            if (cy + 1 < ph) {
+              const nb = cur + pw;
+              if (mask[nb] && !visited[nb]) { visited[nb] = 1; queue[tail++] = nb; }
+            }
+          }
+
+          if (area > bestArea) {
+            bestArea = area;
+            bestBox = { minX, maxX, minY, maxY };
+          }
+        }
+
+        if (bestBox && bestArea > totalPx * 0.01) {
+          let x0 = bestBox.minX, x1 = bestBox.maxX;
+          const y0 = bestBox.minY, y1 = bestBox.maxY;
+          let cw = x1 - x0 + 1;
+          const ch = y1 - y0 + 1;
+          if (cw / Math.max(1, ch) >= 2.2) {
+            if (cw >= pw * 0.92) {
+              x0 = 0;
+              x1 = pw - 1;
+              cw = pw;
+            }
+            sx = Math.max(0, Math.floor(x0 / pScale));
+            sy = Math.max(0, Math.floor(y0 / pScale));
+            sw = Math.min(img.width - sx, Math.ceil(cw / pScale));
+            sh = Math.min(img.height - sy, Math.ceil(ch / pScale));
+          }
+        }
+      }
+
+      const outW = 800;
+      const outH = Math.max(120, Math.round(outW * (sh / Math.max(1, sw))));
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const oCtx = outCanvas.getContext('2d');
+      oCtx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+      return outCanvas;
+    }
+
+    // =========================================================================
+    // GLARE-GUARDED RED-CHANNEL ADAPTIVE THRESHOLDING
+    // =========================================================================
+    function computeBinaryRedChannel(imageData, width, height) {
+      const data = imageData.data;
+      const n = width * height;
+      const red = new Uint8Array(n);
+      const w1 = width + 1;
+      const sat = new Int32Array(w1 * (height + 1));
+
+      for (let y = 0; y < height; y++) {
+        let rowSum = 0;
+        const yOff = y * width;
+        const satRow = (y + 1) * w1;
+        const satPrev = y * w1;
+        for (let x = 0; x < width; x++) {
+          const r = data[(yOff + x) * 4];
+          red[yOff + x] = r;
+          rowSum += r;
+          sat[satRow + x + 1] = sat[satPrev + x + 1] + rowSum;
+        }
+      }
+
+      const radius = 15;
+      const C = 15;
+      const binary = new Uint8Array(n);
+
+      for (let y = 0; y < height; y++) {
+        const y1 = Math.max(0, y - radius);
+        const y2 = Math.min(height - 1, y + radius);
+        const y1Off = y1 * w1;
+        const y2Off = (y2 + 1) * w1;
+        const yOff = y * width;
+        for (let x = 0; x < width; x++) {
+          const x1 = Math.max(0, x - radius);
+          const x2 = Math.min(width - 1, x + radius);
+          const area = (x2 - x1 + 1) * (y2 - y1 + 1);
+          const sum = sat[y2Off + x2 + 1] - sat[y1Off + x2 + 1] - sat[y2Off + x1] + sat[y1Off + x1];
+          const mean = sum / area;
+          const rVal = red[yOff + x];
+          binary[yOff + x] = (rVal < (mean - C) && rVal < 190) ? 1 : 0;
+        }
+      }
+
+      return { binary, red };
+    }
+
+    function calcRoiRatio(binary, width, height, x0Frac, x1Frac, y0Frac, y1Frac) {
+      const x0 = Math.max(0, Math.floor(width * x0Frac));
+      const x1 = Math.min(width, Math.ceil(width * x1Frac));
+      const y0 = Math.max(0, Math.floor(height * y0Frac));
+      const y1 = Math.min(height, Math.ceil(height * y1Frac));
+      let dark = 0;
+      let total = 0;
+      for (let y = y0; y < y1; y++) {
+        const row = y * width;
+        for (let x = x0; x < x1; x++) {
+          if (binary[row + x]) dark++;
+          total++;
+        }
+      }
+      return total > 0 ? dark / total : 0;
+    }
+
+    function measureLcdClarity(red, width, height) {
+      const y0 = Math.floor(height * 0.12);
+      const y1 = Math.floor(height * 0.85);
+      const x0 = Math.floor(width * 0.05);
+      const x1 = Math.floor(width * 0.95);
+      const grads = [];
+
+      for (let y = y0; y < y1; y += 2) {
+        const row = y * width;
+        for (let x = x0; x < x1; x += 2) {
+          const gx = Math.abs(red[row + x + 1] - red[row + x - 1]);
+          const gy = Math.abs(red[(y + 1) * width + x] - red[(y - 1) * width + x]);
+          grads.push(gx + gy);
+        }
+      }
+      if (grads.length === 0) return 95;
+      grads.sort((a, b) => b - a);
+      const topCount = Math.max(10, Math.floor(grads.length * 0.10));
+      let sum = 0;
+      for (let i = 0; i < topCount; i++) sum += grads[i];
+      const avgTopGrad = sum / topCount;
+
+      if (avgTopGrad >= 28) {
+        return Math.min(100, 95 + Math.round(((avgTopGrad - 28) / 25) * 5));
+      }
+      return Math.max(45, Math.round((avgTopGrad / 28) * 94));
+    }
+
+    function getClarityBadge(clarityPct) {
+      if (clarityPct >= 90) {
+        return { text: `${clarityPct}% (Jelas)`, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+      }
+      if (clarityPct >= 75) {
+        return { text: `${clarityPct}% (Agak Blur)`, cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+      }
+      return { text: `${clarityPct}% (Blur)`, cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+    }
+
+    // =========================================================================
+    // 5x7 DOT-MATRIX MATCHER FOR DB (SNAPPED STRICTLY TO 5, 10, 15, 20)
+    // =========================================================================
+    function score5x7Char(roi, roiWidth, yTop, bandH, sx0, sx1, chTarget) {
+      const segW = sx1 - sx0;
+      const aspect = segW / Math.max(1, bandH);
+      const cellBin = new Float32Array(35);
+      for (let r = 0; r < 7; r++) {
+        const ry0 = Math.floor((r / 7) * bandH);
+        const ry1 = Math.max(ry0 + 1, Math.floor(((r + 1) / 7) * bandH));
+        for (let c = 0; c < 5; c++) {
+          const cx0 = Math.floor((c / 5) * segW);
+          const cx1 = Math.max(cx0 + 1, Math.floor(((c + 1) / 5) * segW));
+          let hits = 0, area = 0;
+          for (let y = ry0; y < ry1; y++) {
+            const row = (yTop + y) * roiWidth;
+            for (let x = cx0; x < cx1; x++) {
+              if (roi[row + sx0 + x]) hits++;
+              area++;
+            }
+          }
+          cellBin[r * 5 + c] = (area > 0 && hits / area > 0.25) ? 1 : 0;
+        }
+      }
+      const rows = HD44780_DIGITS[chTarget];
+      let score = 0;
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 5; c++) {
+          const t = (rows[r] >> (4 - c)) & 1;
+          const v = cellBin[r * 5 + c];
+          score += (v * t) - 0.55 * Math.abs(v - t);
+        }
+      }
+      if (chTarget === '1') {
+        if (aspect < 0.48) score += 8.0;
+        else if (aspect > 0.60) score -= 8.0;
+      } else if (chTarget !== 'd' && chTarget !== 'B') {
+        if (aspect < 0.45) score -= 6.0;
+      }
+      return score;
+    }
+
+    function match5x7Db(binary, width, height) {
+      const x0 = Math.floor(width * 0.64);
+      const x1 = Math.ceil(width * 0.96);
+      const y0 = Math.floor(height * 0.10);
+      const y1 = Math.ceil(height * 0.48);
+      const cw = x1 - x0;
+      const ch = y1 - y0;
+      if (cw < 20 || ch < 15) return null;
+
+      const roi = new Uint8Array(cw * ch);
+      const rowProj = new Int32Array(ch);
+      for (let y = 0; y < ch; y++) {
+        let s = 0;
+        const srcRow = (y0 + y) * width;
+        const dstRow = y * cw;
+        for (let x = 0; x < cw; x++) {
+          const v = binary[srcRow + x0 + x];
+          roi[dstRow + x] = v;
+          if (v) s++;
+        }
+        rowProj[y] = s;
+      }
+
+      const smoothRp = new Float32Array(ch);
+      let maxRp = 0, peakY = 0;
+      for (let y = 0; y < ch; y++) {
+        let sum = 0, cnt = 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const yy = y + dy;
+          if (yy >= 0 && yy < ch) { sum += rowProj[yy]; cnt++; }
+        }
+        const avg = sum / cnt;
+        smoothRp[y] = avg;
+        if (avg > maxRp) { maxRp = avg; peakY = y; }
+      }
+      if (maxRp < 6) return null;
+      const rpThresh = Math.max(4, maxRp * 0.18);
+      let yTop = peakY, yBot = peakY;
+      while (yTop > 0 && smoothRp[yTop - 1] >= rpThresh) yTop--;
+      while (yBot < ch - 1 && smoothRp[yBot + 1] >= rpThresh) yBot++;
+      while (yTop < yBot && rowProj[yTop] <= cw * 0.04) yTop++;
+      while (yBot > yTop && rowProj[yBot] <= cw * 0.04) yBot--;
+      if (yBot - yTop < 10) return null;
+      const bandH = yBot - yTop + 1;
+
+      const colProj = new Int32Array(cw);
+      for (let x = 0; x < cw; x++) {
+        let s = 0;
+        for (let y = yTop; y <= yBot; y++) {
+          if (roi[y * cw + x]) s++;
+        }
+        colProj[x] = s;
+      }
+
+      const rawSegs = [];
+      let inCh = false, start = 0;
+      for (let x = 0; x < cw; x++) {
+        if (colProj[x] > 0 && !inCh) { inCh = true; start = x; }
+        else if (colProj[x] <= 0 && inCh) {
+          inCh = false;
+          rawSegs.push([start, x]);
+        }
+      }
+      if (inCh) rawSegs.push([start, cw]);
+
+      // Merge 1-2px intra-character dot gaps on crisp HD44780 LCD photos
+      const merged = [];
+      for (const seg of rawSegs) {
+        if (
+          merged.length > 0 &&
+          (seg[0] - merged[merged.length - 1][1]) <= 2 &&
+          (seg[1] - merged[merged.length - 1][0]) <= bandH * 0.95
+        ) {
+          merged[merged.length - 1][1] = seg[1];
+        } else {
+          merged.push([seg[0], seg[1]]);
+        }
+      }
+
+      const minSegW = Math.max(10, Math.floor(bandH * 0.24));
+      const segs = merged.filter(s => (s[1] - s[0]) >= minSegW);
+
+      // Drop narrow bezel artifact touching right border of ROI
+      while (segs.length > 0 && segs[segs.length - 1][1] >= cw - 1 && (segs[segs.length - 1][1] - segs[segs.length - 1][0]) < 16) {
+        segs.pop();
+      }
+      if (segs.length < 2) return null;
+
+      const candidates = ['05', '10', '15', '20'];
+      let bestTotal = -9999;
+      let bestCand = null;
+      const n = segs.length;
+
+      for (let i = 0; i < n - 1; i++) {
+        const s0 = segs[i];
+        const s1 = segs[i + 1];
+        if ((s0[1] - s0[0]) > bandH * 1.05 || (s1[1] - s1[0]) > bandH * 1.05) continue;
+        const rem = n - (i + 2);
+        if (rem > 3) continue;
+
+        let suffixSc = -2.0;
+        if (rem === 1) {
+          const s2 = segs[i + 2];
+          if ((s2[1] - s2[0]) / bandH > 0.95) {
+            suffixSc = 14.0;
+          } else {
+            suffixSc = 3.0 + score5x7Char(roi, cw, yTop, bandH, s2[0], s2[1], 'd');
+          }
+        } else if (rem >= 2) {
+          const s2 = segs[i + 2];
+          const s3 = segs[i + 3];
+          suffixSc = 6.0 + score5x7Char(roi, cw, yTop, bandH, s2[0], s2[1], 'd')
+                         + score5x7Char(roi, cw, yTop, bandH, s3[0], s3[1], 'B');
+          if (rem === 3) suffixSc -= 4.0;
+        }
+
+        const gapBonus = (i > 0 && (s0[0] - segs[i - 1][1]) > bandH * 0.25) ? 4.0 : 0.0;
+
+        for (const cand of candidates) {
+          const sc = score5x7Char(roi, cw, yTop, bandH, s0[0], s0[1], cand[0])
+                   + score5x7Char(roi, cw, yTop, bandH, s1[0], s1[1], cand[1])
+                   + suffixSc + gapBonus;
+          if (sc > bestTotal) {
+            bestTotal = sc;
+            bestCand = cand;
+          }
+        }
+      }
+
+      return bestCand ? parseInt(bestCand, 10) : null;
+    }
+
+    // =========================================================================
+    // DILATED BINARY CANVAS FOR MODE (ACL/ACR) & FREQ (1000-4000) OCR
+    // =========================================================================
+    function createDilatedBinaryCanvas(binary, width, height, x0Frac, x1Frac, y0Frac, y1Frac) {
+      const x0 = Math.max(0, Math.floor(width * x0Frac));
+      const x1 = Math.min(width, Math.ceil(width * x1Frac));
+      const y0 = Math.max(0, Math.floor(height * y0Frac));
+      const y1 = Math.min(height, Math.ceil(height * y1Frac));
+      const cw = x1 - x0;
+      const ch = y1 - y0;
+
+      const tmpCanvas = document.createElement('canvas');
+      tmpCanvas.width = cw;
+      tmpCanvas.height = ch;
+      const tCtx = tmpCanvas.getContext('2d');
+      const imgData = tCtx.createImageData(cw, ch);
+
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          let hit = 0;
+          for (let dy = -1; dy <= 1 && !hit; dy++) {
+            const sy = y0 + y + dy;
+            if (sy < 0 || sy >= height) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const sx = x0 + x + dx;
+              if (sx < 0 || sx >= width) continue;
+              if (binary[sy * width + sx]) { hit = 1; break; }
+            }
+          }
+          const val = hit ? 0 : 255;
+          const idx = (y * cw + x) * 4;
+          imgData.data[idx] = val;
+          imgData.data[idx + 1] = val;
+          imgData.data[idx + 2] = val;
+          imgData.data[idx + 3] = 255;
+        }
+      }
+      tCtx.putImageData(imgData, 0, 0);
+
+      const pad = 16;
+      const scale = 2;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = cw * scale + pad * 2;
+      outCanvas.height = ch * scale + pad * 2;
+      const oCtx = outCanvas.getContext('2d');
+      oCtx.fillStyle = '#ffffff';
+      oCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+      oCtx.imageSmoothingEnabled = false;
+      oCtx.drawImage(tmpCanvas, pad, pad, cw * scale, ch * scale);
+      return outCanvas;
+    }
+
+    function parseAcModeOnly(text) {
+      const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (clean.includes('ACR')) return 'ACR';
+      if (clean.includes('ACL')) return 'ACL';
+      const head = clean.slice(0, 4);
+      return /[RK]/.test(head.slice(1, 4)) ? 'ACR' : 'ACL';
+    }
+
+    // Constrained strictly to 1000, 2000, 3000, 4000 Hz
+    function parseMinoriFreq(text) {
+      const up = text.toUpperCase();
+      const hzIdx = up.search(/H[Z2]|HZ|[A-Z][Z2][CP]/);
+      let chunk = hzIdx > 0 ? up.slice(Math.max(0, hzIdx - 6), hzIdx) : up;
+      chunk = chunk.replace(/^(ACL|ACR)[:\s]*/i, '').trim();
+
+      const digitsOnly = chunk
+        .replace(/[O@GQDa]/gi, '0')
+        .replace(/[Il|]/g, '1')
+        .replace(/[Z]/gi, '2')
+        .replace(/[E]/gi, '3')
+        .replace(/[A]/gi, '4')
+        .replace(/[^0-9]/g, '');
+
+      let freq = 1000;
+      if (digitsOnly.length >= 1) {
+        const first = digitsOnly[0];
+        if (first === '1') freq = 1000;
+        else if (first === '2') freq = 2000;
+        else if (first === '3') freq = 3000;
+        else if (first === '4') freq = 4000;
+        else {
+          const num = parseInt(digitsOnly, 10);
+          freq = FREQ_OPTIONS.reduce((p, c) => Math.abs(c - num) < Math.abs(p - num) ? c : p);
+        }
+      }
+      return freq;
+    }
+
+    function parseDbFallback(text) {
+      const up = text.toUpperCase().replace(/\s+/g, '');
+      const m = up.match(/([0-9O@GQDaI]{1,2})\s*D[B8]/);
+      const raw = m ? m[1] : up.replace(/[^0-9O@GQDaI]/g, '');
+      const body = raw.replace(/[O@GQDa]/gi, '0').replace(/[I]/g, '1').replace(/[S]/g, '5');
+      const val = parseInt(body, 10);
+      if (isNaN(val)) return 10;
+      return DB_OPTIONS.reduce((p, c) => Math.abs(c - val) < Math.abs(p - val) ? c : p);
+    }
+
+    // =========================================================================
+    // ANALYZE IMAGE ELEMENT (PT MINORI SOP)
+    // =========================================================================
+    async function analyzeImageElement(img, fileName, presetMeta = null) {
+      const lcdCanvas = autoCropLcdCanvas(img);
+      const w = lcdCanvas.width;
+      const h = lcdCanvas.height;
+      const ctx = lcdCanvas.getContext('2d');
+
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const { binary, red } = computeBinaryRedChannel(imageData, w, h);
+      const clarityPct = presetMeta ? 100 : measureLcdClarity(red, w, h);
+
+      let mode = presetMeta ? presetMeta.mode : 'ACL';
+      let freq = presetMeta ? presetMeta.freq : 1000;
+      let db = presetMeta ? presetMeta.db : 10;
+
+      const useOcr = document.getElementById('enableOcrToggle').checked;
+      if (!presetMeta && useOcr) {
+        const exactDb = match5x7Db(binary, w, h);
+        if (exactDb !== null) db = exactDb;
+
+        if (window.Tesseract) {
+          try {
+            const row1Canvas = createDilatedBinaryCanvas(binary, w, h, 0.03, 0.68, 0.06, 0.50);
+            const res = await Tesseract.recognize(row1Canvas, 'eng');
+            const fullText = res.data.text || '';
+            mode = parseAcModeOnly(fullText);
+            freq = parseMinoriFreq(fullText);
+
+            if (exactDb === null) {
+              const dbCanvas = createDilatedBinaryCanvas(binary, w, h, 0.64, 0.97, 0.06, 0.50);
+              const resDb = await Tesseract.recognize(dbCanvas, 'eng');
+              db = parseDbFallback(resDb.data.text || fullText);
+            }
+          } catch (err) {
+            console.warn('OCR fallback:', err);
+          }
+        }
+      }
+
+      // Patient Response (Col 0)
+      const pasienRatio = calcRoiRatio(binary, w, h, 0.05, 0.125, 0.52, 0.88);
+      const pasienOn = pasienRatio > PASIEN_THRESHOLD;
+
+      // Stimulus ROI locked to Col 7-8 (x: 0.44..0.57) — tuned for 5-20 dB (1-3 small bars)
+      const stimX0 = 0.44;
+      const stimX1 = 0.57;
+      const stimLowRatio = calcRoiRatio(binary, w, h, stimX0, stimX1, 0.68, 0.86);
+      const stimOn = stimLowRatio > 0.010;
+
+      // Draw color-coded ROI overlay
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.strokeRect(w * 0.03, h * 0.06, w * 0.94, h * 0.44);
+      ctx.strokeStyle = pasienOn ? '#10b981' : '#94a3b8';
+      ctx.strokeRect(w * 0.05, h * 0.52, w * 0.075, h * 0.36);
+      ctx.strokeStyle = stimOn ? '#3b82f6' : '#94a3b8';
+      ctx.strokeRect(w * stimX0, h * 0.52, w * (stimX1 - stimX0), h * 0.36);
+
+      return {
+        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        fileName,
+        annotatedUrl: lcdCanvas.toDataURL('image/jpeg', 0.92),
+        mode,
+        freq,
+        db,
+        pasienOn,
+        stimOn,
+        clarityPct
+      };
+    }
+
+    // =========================================================================
+    // FILE HANDLING & DEMO SIMULATION
+    // =========================================================================
+    async function handleFiles(files) {
+      const wrap = document.getElementById('progressBarWrap');
+      const bar = document.getElementById('progressBar');
+      const text = document.getElementById('progressText');
+      const pct = document.getElementById('progressPercent');
+      wrap.classList.remove('hidden');
+
+      let processed = 0;
+      for (const file of files) {
+        text.textContent = `Auto-Crop & Analisis: ${file.name}...`;
+        pct.textContent = `${Math.round((processed / files.length) * 100)}%`;
+        bar.style.width = `${Math.round((processed / files.length) * 100)}%`;
+
+        try {
+          const img = await loadFileAsImage(file);
+          const rec = await analyzeImageElement(img, file.name);
+          RECORDS.push(rec);
+        } catch (err) {
+          console.error(err);
+          showToast(`Gagal memproses ${file.name}`, 'error');
+        }
+        processed++;
+      }
+
+      bar.style.width = '100%';
+      pct.textContent = '100%';
+      text.textContent = `Selesai menganalisis ${files.length} foto.`;
+      setTimeout(() => wrap.classList.add('hidden'), 1000);
+
+      renderAll();
+      showToast(`${files.length} foto LCD berhasil dianalisis!`, 'success');
+    }
+
+    function loadFileAsImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderSyntheticLcdImage(mode, freq, db, pasienOn, stimBars) {
+      const c = document.createElement('canvas');
+      c.width = 760;
+      c.height = 190;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, c.width, 0);
+      grad.addColorStop(0, '#d9f205');
+      grad.addColorStop(0.5, '#e2f811');
+      grad.addColorStop(1, '#d3ec00');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      const fStr = String(freq).padStart(4, '0');
+      const dStr = ` ${String(db).padStart(2, '0')}dB`;
+      ctx.fillStyle = '#3e4c00';
+      ctx.font = 'bold 44px "JetBrains Mono", monospace';
+      ctx.fillText(`${mode} ${fStr}HzC${dStr}`, 42, 68);
+
+      if (pasienOn) {
+        ctx.fillStyle = '#364300';
+        for (let r = 0; r < 8; r++) {
+          for (let k = 0; k < 5; k++) {
+            ctx.fillRect(46 + k * 7, 102 + r * 8, 5, 6);
+          }
+        }
+      }
+
+      ctx.fillStyle = '#3e4c00';
+      ctx.font = 'bold 42px "JetBrains Mono", monospace';
+      ctx.fillText('MSK:--', 102, 148);
+
+      const barBaseX = 350;
+      if (stimBars >= 1) { ctx.fillStyle = '#364300'; ctx.fillRect(barBaseX, 140, 8, 22); }
+      if (stimBars >= 2) { ctx.fillRect(barBaseX + 16, 124, 8, 38); }
+      if (stimBars >= 3) { ctx.fillRect(barBaseX + 32, 106, 8, 56); }
+
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.src = c.toDataURL('image/png');
+      });
+    }
+
+    async function runDemoSimulation() {
+      const scenarios = [
+        { name: 'Minori_1_ACL_1000Hz_10dB.png', mode: 'ACL', freq: 1000, db: 10, p: true, bars: 1 },
+        { name: 'Minori_2_ACL_2000Hz_15dB.png', mode: 'ACL', freq: 2000, db: 15, p: true, bars: 2 },
+        { name: 'Minori_3_ACL_3000Hz_20dB.png', mode: 'ACL', freq: 3000, db: 20, p: true, bars: 2 },
+        { name: 'Minori_4_ACL_4000Hz_15dB.png', mode: 'ACL', freq: 4000, db: 15, p: true, bars: 2 },
+        { name: 'Minori_5_ACR_1000Hz_05dB.png', mode: 'ACR', freq: 1000, db: 5, p: true, bars: 1 },
+        { name: 'Minori_6_ACR_2000Hz_10dB.png', mode: 'ACR', freq: 2000, db: 10, p: true, bars: 1 },
+        { name: 'Minori_7_ACR_3000Hz_15dB_Menebak.png', mode: 'ACR', freq: 3000, db: 15, p: true, bars: 0 },
+        { name: 'Minori_8_ACR_4000Hz_20dB.png', mode: 'ACR', freq: 4000, db: 20, p: true, bars: 2 }
+      ];
+
+      for (const sc of scenarios) {
+        const img = await renderSyntheticLcdImage(sc.mode, sc.freq, sc.db, sc.p, sc.bars);
+        const rec = await analyzeImageElement(img, sc.name, {
+          mode: sc.mode,
+          freq: sc.freq,
+          db: sc.db
+        });
+        RECORDS.push(rec);
+      }
+
+      renderAll();
+      showToast('8 skenario SOP PT Minori (1000–4000 Hz, 5–20 dB) dimuat!', 'success');
+    }
+
+    // =========================================================================
+    // CLINICAL STATUS LOGIC
+    // =========================================================================
+    function getStatusInfo(rec) {
+      if (rec.pasienOn && rec.stimOn) {
+        return { label: 'Didengar (Valid)', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200', dotClass: 'bg-emerald-500' };
+      }
+      if (rec.pasienOn && !rec.stimOn) {
+        return { label: 'Pasien Menebak (Tanpa Stimulus)', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200', dotClass: 'bg-amber-500' };
+      }
+      if (!rec.pasienOn && rec.stimOn) {
+        return { label: 'Stimulus Tanpa Respon', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200', dotClass: 'bg-blue-500' };
+      }
+      return { label: 'Idle / Standby', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200', dotClass: 'bg-slate-400' };
+    }
+
+    // =========================================================================
+    // RENDERING: TABLE & CHART
+    // =========================================================================
+    function renderAll() {
+      renderTable();
+      updateChart();
+
+      const hasData = RECORDS.length > 0;
+      document.getElementById('exportExcelBtn').disabled = !hasData;
+      document.getElementById('clearAllBtn').disabled = !hasData;
+      document.getElementById('rowCountBadge').textContent = `${RECORDS.length} data`;
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('resultsTableBody');
+      tbody.innerHTML = '';
+
+      if (RECORDS.length === 0) {
+        tbody.innerHTML = `
+          <tr id="emptyStateRow">
+            <td colspan="11" class="py-12 text-center text-slate-400">
+              <div class="flex flex-col items-center justify-center gap-2">
+                <i data-lucide="image-plus" class="w-8 h-8 text-slate-300"></i>
+                <p class="text-sm font-medium text-slate-500">Belum ada foto LCD yang dianalisis</p>
+                <p class="text-xs text-slate-400">Upload foto LCD Harmonic X3 atau klik tombol <strong>Simulasi 1-Klik</strong> di atas.</p>
+              </div>
+            </td>
+          </tr>`;
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      RECORDS.forEach((rec, idx) => {
+        const status = getStatusInfo(rec);
+        const clarity = getClarityBadge(rec.clarityPct);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/80 transition';
+
+        const modeOpts = MODE_OPTIONS.map(m =>
+          `<option value="${m}" ${rec.mode === m ? 'selected' : ''}>${m}</option>`
+        ).join('');
+
+        const freqOpts = FREQ_OPTIONS.map(f =>
+          `<option value="${f}" ${rec.freq === f ? 'selected' : ''}>${f} Hz</option>`
+        ).join('');
+
+        const dbOpts = DB_OPTIONS.map(d =>
+          `<option value="${d}" ${rec.db === d ? 'selected' : ''}>${d} dB</option>`
+        ).join('');
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-center font-mono-tech text-slate-500">${idx + 1}</td>
+          <td class="py-2.5 px-3">
+            <button type="button" onclick="openModal('${rec.id}')" class="group relative block w-20 h-7 rounded border border-slate-200 overflow-hidden bg-slate-900">
+              <img src="${rec.annotatedUrl}" alt="Thumbnail" class="w-full h-full object-contain bg-slate-950 group-hover:scale-105 transition" />
+            </button>
+          </td>
+          <td class="py-2.5 px-3">
+            <div class="font-medium text-slate-800 truncate max-w-[140px]" title="${escapeHtml(rec.fileName)}">${escapeHtml(rec.fileName)}</div>
+          </td>
+          <td class="py-2.5 px-3">
+            <select onchange="updateRecordField('${rec.id}', 'mode', this.value)" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              ${modeOpts}
+            </select>
+          </td>
+          <td class="py-2.5 px-3">
+            <select onchange="updateRecordField('${rec.id}', 'freq', Number(this.value))" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              ${freqOpts}
+            </select>
+          </td>
+          <td class="py-2.5 px-3">
+            <select onchange="updateRecordField('${rec.id}', 'db', Number(this.value))" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              ${dbOpts}
+            </select>
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${rec.pasienOn ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'}">
+              ${rec.pasienOn ? 'ON' : 'OFF'}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${rec.stimOn ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-400'}">
+              ${rec.stimOn ? 'ON' : 'OFF'}
+            </span>
+          </td>
+          <td class="py-2.5 px-3">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${status.badgeClass}">
+              <span class="w-1.5 h-1.5 rounded-full ${status.dotClass}"></span>
+              ${status.label}
+            </span>
+          </td>
+          <td class="py-2.5 px-3">
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-mono-tech font-semibold ${clarity.cls}">
+              ${clarity.text}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <button type="button" onclick="deleteRecord('${rec.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Hapus baris">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateRecordField(id, field, value) {
+      const rec = RECORDS.find(r => r.id === id);
+      if (!rec) return;
+      rec[field] = value;
+      renderTable();
+      updateChart();
+    }
+
+    function deleteRecord(id) {
+      const idx = RECORDS.findIndex(r => r.id === id);
+      if (idx !== -1) {
+        RECORDS.splice(idx, 1);
+        renderAll();
+        showToast('Baris data dihapus.', 'info');
+      }
+    }
+
+    function clearAllRecords() {
+      RECORDS.length = 0;
+      renderAll();
+      showToast('Semua data direset.', 'info');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // MODAL PREVIEW
+    // =========================================================================
+    function openModal(id) {
+      const rec = RECORDS.find(r => r.id === id);
+      if (!rec) return;
+      document.getElementById('modalTitle').textContent = rec.fileName;
+      document.getElementById('modalSubtitle').textContent =
+        `${rec.mode} | ${rec.freq} Hz | ${rec.db} dB — ${getClarityBadge(rec.clarityPct).text}`;
+      document.getElementById('modalImage').src = rec.annotatedUrl;
+      document.getElementById('previewModal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('previewModal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // CHART.JS CLINICAL AUDIOGRAM (ZOOMED TO 0..30 dB & 1000..4000 Hz)
+    // =========================================================================
+    function initChart() {
+      const ctx = document.getElementById('audiogramChart').getContext('2d');
+      audiogramChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: FREQ_OPTIONS.map(f => `${f} Hz`),
+          datasets: [
+            {
+              label: 'ACL - Telinga Kiri (X)',
+              data: FREQ_OPTIONS.map(() => null),
+              borderColor: '#2563eb',
+              backgroundColor: '#2563eb',
+              pointStyle: 'crossRot',
+              pointRadius: 10,
+              pointHoverRadius: 12,
+              pointBorderWidth: 3,
+              borderWidth: 2.5,
+              spanGaps: true,
+              tension: 0.1
+            },
+            {
+              label: 'ACR - Telinga Kanan (O)',
+              data: FREQ_OPTIONS.map(() => null),
+              borderColor: '#ef4444',
+              backgroundColor: '#ffffff',
+              pointStyle: 'circle',
+              pointRadius: 9,
+              pointHoverRadius: 11,
+              pointBorderWidth: 3,
+              borderWidth: 2.5,
+              spanGaps: true,
+              tension: 0.1
+            },
+            {
+              label: 'Sedang Dicek / Belum Valid',
+              data: FREQ_OPTIONS.map(() => null),
+              borderColor: '#94a3b8',
+              backgroundColor: '#cbd5e1',
+              pointStyle: 'rectRounded',
+              pointRadius: 6,
+              pointHoverRadius: 8,
+              pointBorderWidth: 2,
+              borderWidth: 0,
+              showLine: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              reverse: true,
+              min: 0,
+              max: 30,
+              ticks: { stepSize: 5, callback: (v) => `${v} dB` },
+              title: { display: true, text: 'Intensitas (dB HL)', font: { size: 11, weight: '600' } },
+              grid: { color: '#f1f5f9' }
+            },
+            x: {
+              title: { display: true, text: 'Frekuensi (Hz)', font: { size: 11, weight: '600' } },
+              grid: { color: '#f1f5f9' }
+            }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 10, font: { size: 11 } } },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y} dB HL` } }
+          }
+        }
+      });
+    }
+
+    function updateChart() {
+      if (!audiogramChart) return;
+      const leftValid = {};
+      const rightValid = {};
+      const pendingMap = {};
+
+      RECORDS.forEach(rec => {
+        const isValid = rec.pasienOn && rec.stimOn;
+        if (isValid) {
+          const target = rec.mode === 'ACL' ? leftValid : rightValid;
+          if (target[rec.freq] === undefined || rec.db < target[rec.freq]) {
+            target[rec.freq] = rec.db;
+          }
+        } else {
+          pendingMap[rec.freq] = rec.db;
+        }
+      });
+
+      audiogramChart.data.datasets[0].data = FREQ_OPTIONS.map(f => leftValid[f] ?? null);
+      audiogramChart.data.datasets[1].data = FREQ_OPTIONS.map(f => rightValid[f] ?? null);
+      audiogramChart.data.datasets[2].data = FREQ_OPTIONS.map(f => pendingMap[f] ?? null);
+      audiogramChart.update();
+    }
+
+    // =========================================================================
+    // CLEAN SHEETJS EXCEL (.XLSX) EXPORT (PT MINORI SOP)
+    // =========================================================================
+    function exportToExcel() {
+      if (!window.XLSX) {
+        showToast('Library Excel belum termuat.', 'error');
+        return;
+      }
+      if (RECORDS.length === 0) {
+        showToast('Tidak ada data untuk diekspor.', 'warning');
+        return;
+      }
+
+      const rows = [
+        ['LAPORAN HASIL PEMERIKSAAN AUDIOMETRI (SOP PT MINORI) — HARMONIC X3'],
+        [],
+        ['No', 'Mode', 'Frekuensi (Hz)', 'Intensitas (dB)', 'Respon Pasien', 'Stimulus', 'Status Klinis', 'Kejelasan Gambar', 'Sumber Foto']
+      ];
+
+      RECORDS.forEach((r, i) => {
+        rows.push([
+          i + 1,
+          r.mode,
+          r.freq,
+          r.db,
+          r.pasienOn ? 'ON' : 'OFF',
+          r.stimOn ? 'ON' : 'OFF',
+          getStatusInfo(r).label,
+          getClarityBadge(r.clarityPct).text,
+          r.fileName
+        ]);
+      });
+
+      const ws1 = XLSX.utils.aoa_to_sheet(rows);
+      ws1['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }];
+      ws1['!cols'] = [
+        { wch: 6 }, { wch: 8 }, { wch: 15 }, { wch: 18 }, { wch: 15 },
+        { wch: 11 }, { wch: 15 }, { wch: 12 }, { wch: 30 }, { wch: 18 }, { wch: 30 }
+      ];
+
+      const leftMap = {}, rightMap = {};
+      RECORDS.forEach(r => {
+        if (!(r.pasienOn && r.stimOn)) return;
+        const target = r.mode === 'ACL' ? leftMap : rightMap;
+        if (target[r.freq] === undefined || r.db < target[r.freq]) target[r.freq] = r.db;
+      });
+
+      const summaryRows = [
+        ['RINGKASAN AMBANG DENGAR VALID — PT MINORI (dB HL)'],
+        [],
+        ['Frekuensi (Hz)', 'Telinga Kiri (ACL)', 'Telinga Kanan (ACR)']
+      ];
+
+      FREQ_OPTIONS.forEach(f => {
+        summaryRows.push([
+          f,
+          leftMap[f] !== undefined ? `${leftMap[f]} dB` : '-',
+          rightMap[f] !== undefined ? `${rightMap[f]} dB` : '-'
+        ]);
+      });
+
+      const ws2 = XLSX.utils.aoa_to_sheet(summaryRows);
+      ws2['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }];
+      ws2['!cols'] = [{ wch: 18 }, { wch: 24 }, { wch: 24 }];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws1, 'Hasil_Audiometri');
+      XLSX.utils.book_append_sheet(wb, ws2, 'Ringkasan_Audiogram');
+
+      const today = new Date().toISOString().split('T')[0];
+      const outName = `Hasil_Audiometri_Minori_${today}.xlsx`;
+      XLSX.writeFile(wb, outName);
+      showToast(`File ${outName} berhasil diunduh!`, 'success');
+    }
+  </script>
+</body>
+</html>
