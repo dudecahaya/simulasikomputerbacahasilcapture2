@@ -84,6 +84,9 @@
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <button id="espCamBtn" onclick="openEspCamBridge()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition">
+          <i data-lucide="camera" class="w-4 h-4"></i> Hubungkan ESP32-CAM
+        </button>
         <button id="demoBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
           <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
           Simulasi 1-Klik
@@ -1338,6 +1341,34 @@
       XLSX.writeFile(wb, outName);
       showToast(`File ${outName} berhasil diunduh!`, 'success');
     }
+
+    // =========================================================================
+    // BRIDGE ESP32-CAM (http://192.168.4.1 -> postMessage ke Tab Web GitHub)
+    // =========================================================================
+    function openEspCamBridge() {
+      window.open('http://192.168.4.1', 'esp32CamBridge', 'width=580,height=740');
+      showToast('Membuka http://192.168.4.1 (pastikan laptop terhubung ke Wi-Fi Audiometer-X3-Cam).', 'info');
+    }
+
+    window.addEventListener('message', async (event) => {
+      if (!event.data || event.data.type !== 'HARMONIC_X3_CAPTURE' || !event.data.imageDataUrl) return;
+      try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = event.data.imageDataUrl;
+        });
+        const fileName = event.data.fileName || ('ESP32CAM_' + Date.now() + '.jpg');
+        const rec = await analyzeImageElement(img, fileName);
+        RECORDS.push(rec);
+        renderAll();
+        showToast(`Foto ESP32-CAM (${rec.mode} ${rec.freq}Hz ${rec.db}dB) berhasil dianalisis!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal memproses foto dari ESP32-CAM.', 'error');
+      }
+    });
   </script>
 </body>
 </html>
