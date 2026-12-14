@@ -576,8 +576,26 @@
         }
       }
 
+      // Hitung persentil ke-90 kanal merah di area tengah LCD untuk batas silau adaptif
+      const rHist = new Int32Array(256);
+      let rCnt = 0;
+      for (let y = Math.floor(height * 0.12); y < Math.ceil(height * 0.88); y += 2) {
+        const row = y * width;
+        for (let x = Math.floor(width * 0.05); x < Math.ceil(width * 0.95); x += 2) {
+          rHist[red[row + x]]++;
+          rCnt++;
+        }
+      }
+      let rHigh = 220, rAcc = 0;
+      const rTarget = rCnt * 0.90;
+      for (let v = 0; v < 256; v++) {
+        rAcc += rHist[v];
+        if (rAcc >= rTarget) { rHigh = v; break; }
+      }
+      const glareCeil = Math.max(195, Math.min(242, Math.round(rHigh * 0.92)));
+
       const radius = 15;
-      const C = 15;
+      const C = 11;
       const binary = new Uint8Array(n);
 
       for (let y = 0; y < height; y++) {
@@ -593,7 +611,7 @@
           const sum = sat[y2Off + x2 + 1] - sat[y1Off + x2 + 1] - sat[y2Off + x1] + sat[y1Off + x1];
           const mean = sum / area;
           const rVal = red[yOff + x];
-          binary[yOff + x] = (rVal < (mean - C) && rVal < 190) ? 1 : 0;
+          binary[yOff + x] = (rVal < (mean - C) && rVal < glareCeil) ? 1 : 0;
         }
       }
 
@@ -706,10 +724,10 @@
         }
       }
       if (chTarget === '1') {
-        if (aspect < 0.48) score += 8.0;
-        else if (aspect > 0.60) score -= 8.0;
+        if (aspect < 0.44) score += 3.5;
+        else if (aspect > 0.60) score -= 6.0;
       } else if (chTarget !== 'd' && chTarget !== 'B') {
-        if (aspect < 0.45) score -= 6.0;
+        if (aspect < 0.40) score -= 3.5;
       }
       return score;
     }
@@ -849,7 +867,7 @@
         }
       }
 
-      if (!bestCand || bestTotal < 14.0 || bestRem < 1 || (bestTotal - secondBestTotal) < 2.0) {
+      if (!bestCand || bestTotal < 9.0 || bestRem < 1 || (bestTotal - secondBestTotal) < 1.2) {
         return null;
       }
       return parseInt(bestCand, 10);
@@ -964,7 +982,7 @@
             bestMode = top;
           }
         }
-        if (bestMode && bestModeSc >= 8.0 && (bestModeSc - secondModeSc) >= 0.8) {
+        if (bestMode && bestModeSc >= 7.0 && (bestModeSc - secondModeSc) >= 0.7) {
           mode = bestMode;
         }
       }
@@ -994,7 +1012,7 @@
             }
           }
         }
-        if (bestFreq && bestFreqSc >= 14.0 && (bestFreqSc - secondFreqSc) >= 1.2) {
+        if (bestFreq && bestFreqSc >= 11.0 && (bestFreqSc - secondFreqSc) >= 1.0) {
           freq = parseInt(bestFreq, 10);
         }
       }
@@ -1126,12 +1144,12 @@
       const isTooBlurry = !presetMeta && clarityPct < 50;
 
       if (!presetMeta && useOcr && !isTooBlurry) {
-        const dbReadable = dbDarkRatio >= 0.020 && dbMeanRed < 238;
+        const dbReadable = dbDarkRatio >= 0.015;
         const exactDb = dbReadable ? match5x7Db(binary, w, h) : null;
         if (exactDb !== null) db = exactDb;
 
-        const modeReadable = modeDarkRatio >= 0.015 && modeMeanRed < 238;
-        const freqReadable = freqDarkRatio >= 0.015 && freqMeanRed < 238;
+        const modeReadable = modeDarkRatio >= 0.012;
+        const freqReadable = freqDarkRatio >= 0.012;
         const exactRow1 = match5x7Row1Left(binary, w, h);
         if (modeReadable && exactRow1.mode !== null) mode = exactRow1.mode;
         if (freqReadable && exactRow1.freq !== null) freq = exactRow1.freq;
@@ -1174,25 +1192,24 @@
       let pasienOn;
       if (isTooBlurry) {
         pasienOn = '?';
-      } else if (pasienRatio > PASIEN_THRESHOLD && pasienMeanRed < 238) {
+      } else if (pasienRatio > PASIEN_THRESHOLD) {
         pasienOn = true;
-      } else if (lcdReadable && pasienMeanRed < 238) {
+      } else if (lcdReadable) {
         pasienOn = false;
       } else {
         pasienOn = '?';
       }
 
-      // Stimulus ROI locked to Col 7-8 (x: 0.41..0.59) — tuned for 5-20 dB (1-3 small bars)
-      const stimX0 = 0.41;
-      const stimX1 = 0.59;
-      const stimLowRatio = calcRoiRatio(binary, w, h, stimX0, stimX1, 0.64, 0.88);
-      const stimMeanRed = calcRoiMeanRed(red, w, h, stimX0, stimX1, 0.64, 0.88);
+      // Stimulus ROI locked to Col 7-8 bottom baseline (x: 0.43..0.58, y: 0.72..0.88 — below '-' of MSK:--)
+      const stimX0 = 0.43;
+      const stimX1 = 0.58;
+      const stimLowRatio = calcRoiRatio(binary, w, h, stimX0, stimX1, 0.72, 0.88);
       let stimOn;
       if (isTooBlurry) {
         stimOn = '?';
-      } else if (stimLowRatio > 0.006 && stimMeanRed < 238) {
+      } else if (stimLowRatio > 0.007) {
         stimOn = true;
-      } else if (lcdReadable && stimMeanRed < 238) {
+      } else if (lcdReadable) {
         stimOn = false;
       } else {
         stimOn = '?';
