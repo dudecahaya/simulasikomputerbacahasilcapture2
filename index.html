@@ -347,19 +347,23 @@
 
       let low = 0, high = 255, acc = 0;
       const tLow = count * 0.02;
-      const tHigh = count * 0.92;
+      const tHigh = count * 0.96;
       for (let v = 0; v < 256; v++) {
         acc += hist[v];
         if (acc <= tLow) low = v;
         if (acc <= tHigh) high = v;
       }
-      const span = Math.max(15, high - low);
+      const span = Math.max(20, high - low);
+      const isWashedOut = (low > 90 || span < 130);
+      const blend = isWashedOut ? 0.85 : 0.35;
+      const gammaVal = isWashedOut ? 1.25 : 1.12;
 
       for (let i = 0; i < n; i++) {
         const idx = i * 4;
         const r = data[idx];
         const norm = Math.max(0, Math.min(1, (r - low) / span));
-        const newR = Math.round(Math.pow(norm, 1.45) * 255);
+        const stretchedR = Math.pow(norm, gammaVal) * 255;
+        const newR = Math.round(r * (1 - blend) + stretchedR * blend);
         const ratio = r > 4 ? newR / r : 1;
         data[idx]     = newR;
         data[idx + 1] = Math.max(0, Math.min(255, Math.round(data[idx + 1] * (0.35 + 0.65 * ratio))));
@@ -503,25 +507,25 @@
       }
 
       let low = 0, high = 255, acc = 0;
-      const lowTarget = n * 0.02;
-      const highTarget = n * 0.98;
+      const lowTarget = n * 0.01;
+      const highTarget = n * 0.99;
       for (let v = 0; v < 256; v++) {
         acc += hist[v];
         if (acc <= lowTarget) low = v;
         if (acc <= highTarget) high = v;
       }
-      const span = Math.max(30, high - low);
+      const span = Math.max(35, high - low);
 
-      // 2. Contrast stretch + Gamma 1.20 pada luminansi
+      // 2. Contrast stretch ringan + Gamma 1.06 pada luminansi
       const stretchedL = new Float32Array(n);
-      const gamma = 1.20;
+      const gamma = 1.06;
       for (let i = 0; i < n; i++) {
         const norm = Math.max(0, Math.min(1, (lum[i] - low) / span));
         stretchedL[i] = Math.pow(norm, gamma) * 255;
       }
 
-      // 3. Unsharp Mask ringan (3x3, amount = 0.50) sebelum Auto-Crop
-      const amount = 0.50;
+      // 3. Unsharp Mask sangat halus (3x3, amount = 0.22) agar huruf dot-matrix tetap utuh
+      const amount = 0.22;
       for (let y = 1; y < h - 1; y++) {
         const row = y * w;
         for (let x = 1; x < w - 1; x++) {
