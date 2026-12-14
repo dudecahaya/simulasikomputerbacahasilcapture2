@@ -859,8 +859,8 @@
     // 5x7 DOT-MATRIX MATCHER FOR MODE (ACL/ACR) & FREQ (1000-4000 Hz)
     // =========================================================================
     function match5x7Row1Left(binary, width, height) {
-      const x0 = Math.floor(width * 0.02);
-      const x1 = Math.ceil(width * 0.67);
+      const x0 = Math.floor(width * 0.01);
+      const x1 = Math.ceil(width * 0.68);
       const y0 = Math.floor(height * 0.08);
       const y1 = Math.ceil(height * 0.49);
       const cw = x1 - x0;
@@ -948,7 +948,7 @@
       // 1. Score Mode (ACL vs ACR) on first 3 segments
       if (n >= 3) {
         let bestModeSc = -9999, secondModeSc = -9999, bestMode = null;
-        for (let i = 0; i <= Math.min(1, n - 3); i++) {
+        for (let i = 0; i <= Math.min(2, n - 3); i++) {
           const s0 = segs[i], s1 = segs[i + 1], s2 = segs[i + 2];
           if ((s0[1] - s0[0]) > bandH * 1.1 || (s1[1] - s1[0]) > bandH * 1.1 || (s2[1] - s2[0]) > bandH * 1.1) continue;
           const scBase = score5x7Char(roi, cw, yTop, bandH, s0[0], s0[1], 'A')
@@ -964,7 +964,7 @@
             bestMode = top;
           }
         }
-        if (bestMode && bestModeSc >= 10.0 && (bestModeSc - secondModeSc) >= 1.2) {
+        if (bestMode && bestModeSc >= 8.0 && (bestModeSc - secondModeSc) >= 0.8) {
           mode = bestMode;
         }
       }
@@ -994,7 +994,7 @@
             }
           }
         }
-        if (bestFreq && bestFreqSc >= 16.0 && (bestFreqSc - secondFreqSc) >= 1.5) {
+        if (bestFreq && bestFreqSc >= 14.0 && (bestFreqSc - secondFreqSc) >= 1.2) {
           freq = parseInt(bestFreq, 10);
         }
       }
@@ -1101,8 +1101,7 @@
     // ANALYZE IMAGE ELEMENT (PT MINORI SOP)
     // =========================================================================
     async function analyzeImageElement(img, fileName, presetMeta = null) {
-      const filteredCanvas = enhanceFullImageCanvas(img);
-      const lcdCanvas = stretchCroppedLcdInk(autoCropLcdCanvas(filteredCanvas));
+      const lcdCanvas = autoCropLcdCanvas(img);
       const w = lcdCanvas.width;
       const h = lcdCanvas.height;
       const ctx = lcdCanvas.getContext('2d');
