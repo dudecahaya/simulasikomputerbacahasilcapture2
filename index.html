@@ -251,7 +251,12 @@
       '8': [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
       '9': [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100],
       'd': [0b00001, 0b00001, 0b01101, 0b10011, 0b10001, 0b10011, 0b01101],
-      'B': [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110]
+      'B': [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
+      'A': [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+      'C': [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
+      'L': [0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
+      'R': [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
+      'H': [0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001]
     };
 
     // =========================================================================
@@ -354,9 +359,9 @@
         if (acc <= tHigh) high = v;
       }
       const span = Math.max(20, high - low);
-      const isWashedOut = (low > 90 || span < 130);
-      const blend = isWashedOut ? 0.85 : 0.35;
-      const gammaVal = isWashedOut ? 1.25 : 1.12;
+      const isWashedOut = (low > 110 || span < 110);
+      const blend = isWashedOut ? 0.65 : 0.15;
+      const gammaVal = isWashedOut ? 1.18 : 1.05;
 
       for (let i = 0; i < n; i++) {
         const idx = i * 4;
@@ -516,16 +521,16 @@
       }
       const span = Math.max(35, high - low);
 
-      // 2. Contrast stretch ringan + Gamma 1.06 pada luminansi
+      // 2. Contrast stretch sangat halus + Gamma 1.03 agar warna asli terjaga
       const stretchedL = new Float32Array(n);
-      const gamma = 1.06;
+      const gamma = 1.03;
       for (let i = 0; i < n; i++) {
         const norm = Math.max(0, Math.min(1, (lum[i] - low) / span));
         stretchedL[i] = Math.pow(norm, gamma) * 255;
       }
 
-      // 3. Unsharp Mask sangat halus (3x3, amount = 0.22) agar huruf dot-matrix tetap utuh
-      const amount = 0.22;
+      // 3. Penajaman super ringan (amount = 0.12) agar jernih tanpa memecah dot-matrix
+      const amount = 0.12;
       for (let y = 1; y < h - 1; y++) {
         const row = y * w;
         for (let x = 1; x < w - 1; x++) {
@@ -788,7 +793,7 @@
         }
       }
 
-      const minSegW = Math.max(10, Math.floor(bandH * 0.24));
+      const minSegW = Math.max(5, Math.floor(bandH * 0.20));
       const segs = merged.filter(s => (s[1] - s[0]) >= minSegW);
 
       // Drop narrow bezel artifact touching right border of ROI
@@ -848,6 +853,153 @@
         return null;
       }
       return parseInt(bestCand, 10);
+    }
+
+    // =========================================================================
+    // 5x7 DOT-MATRIX MATCHER FOR MODE (ACL/ACR) & FREQ (1000-4000 Hz)
+    // =========================================================================
+    function match5x7Row1Left(binary, width, height) {
+      const x0 = Math.floor(width * 0.02);
+      const x1 = Math.ceil(width * 0.67);
+      const y0 = Math.floor(height * 0.08);
+      const y1 = Math.ceil(height * 0.49);
+      const cw = x1 - x0;
+      const ch = y1 - y0;
+      if (cw < 30 || ch < 12) return { mode: null, freq: null };
+
+      const roi = new Uint8Array(cw * ch);
+      const rowProj = new Int32Array(ch);
+      for (let y = 0; y < ch; y++) {
+        let s = 0;
+        const srcRow = (y0 + y) * width;
+        const dstRow = y * cw;
+        for (let x = 0; x < cw; x++) {
+          const v = binary[srcRow + x0 + x];
+          roi[dstRow + x] = v;
+          if (v) s++;
+        }
+        rowProj[y] = s;
+      }
+
+      const smoothRp = new Float32Array(ch);
+      let maxRp = 0, peakY = 0;
+      for (let y = 0; y < ch; y++) {
+        let sum = 0, cnt = 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const yy = y + dy;
+          if (yy >= 0 && yy < ch) { sum += rowProj[yy]; cnt++; }
+        }
+        const avg = sum / cnt;
+        smoothRp[y] = avg;
+        if (avg > maxRp) { maxRp = avg; peakY = y; }
+      }
+      if (maxRp < 6) return { mode: null, freq: null };
+
+      const rpThresh = Math.max(4, maxRp * 0.18);
+      let yTop = peakY, yBot = peakY;
+      while (yTop > 0 && smoothRp[yTop - 1] >= rpThresh) yTop--;
+      while (yBot < ch - 1 && smoothRp[yBot + 1] >= rpThresh) yBot++;
+      while (yTop < yBot && rowProj[yTop] <= cw * 0.02) yTop++;
+      while (yBot > yTop && rowProj[yBot] <= cw * 0.02) yBot--;
+      if (yBot - yTop < 8) return { mode: null, freq: null };
+      const bandH = yBot - yTop + 1;
+
+      const colProj = new Int32Array(cw);
+      for (let x = 0; x < cw; x++) {
+        let s = 0;
+        for (let y = yTop; y <= yBot; y++) {
+          if (roi[y * cw + x]) s++;
+        }
+        colProj[x] = s;
+      }
+
+      const rawSegs = [];
+      let inCh = false, start = 0;
+      for (let x = 0; x < cw; x++) {
+        if (colProj[x] > 0 && !inCh) { inCh = true; start = x; }
+        else if (colProj[x] <= 0 && inCh) {
+          inCh = false;
+          rawSegs.push([start, x]);
+        }
+      }
+      if (inCh) rawSegs.push([start, cw]);
+
+      const merged = [];
+      for (const seg of rawSegs) {
+        if (
+          merged.length > 0 &&
+          (seg[0] - merged[merged.length - 1][1]) <= 2 &&
+          (seg[1] - merged[merged.length - 1][0]) <= bandH * 0.95
+        ) {
+          merged[merged.length - 1][1] = seg[1];
+        } else {
+          merged.push([seg[0], seg[1]]);
+        }
+      }
+
+      const minSegW = Math.max(4, Math.floor(bandH * 0.18));
+      const segs = merged.filter(s => (s[1] - s[0]) >= minSegW);
+      while (segs.length > 0 && segs[0][0] <= 1 && (segs[0][1] - segs[0][0]) < 8) segs.shift();
+
+      let mode = null;
+      let freq = null;
+      const n = segs.length;
+
+      // 1. Score Mode (ACL vs ACR) on first 3 segments
+      if (n >= 3) {
+        let bestModeSc = -9999, secondModeSc = -9999, bestMode = null;
+        for (let i = 0; i <= Math.min(1, n - 3); i++) {
+          const s0 = segs[i], s1 = segs[i + 1], s2 = segs[i + 2];
+          if ((s0[1] - s0[0]) > bandH * 1.1 || (s1[1] - s1[0]) > bandH * 1.1 || (s2[1] - s2[0]) > bandH * 1.1) continue;
+          const scBase = score5x7Char(roi, cw, yTop, bandH, s0[0], s0[1], 'A')
+                       + score5x7Char(roi, cw, yTop, bandH, s1[0], s1[1], 'C');
+          const scL = scBase + score5x7Char(roi, cw, yTop, bandH, s2[0], s2[1], 'L');
+          const scR = scBase + score5x7Char(roi, cw, yTop, bandH, s2[0], s2[1], 'R');
+          const top = scL >= scR ? 'ACL' : 'ACR';
+          const topSc = Math.max(scL, scR);
+          const lowSc = Math.min(scL, scR);
+          if (topSc > bestModeSc) {
+            bestModeSc = topSc;
+            secondModeSc = lowSc;
+            bestMode = top;
+          }
+        }
+        if (bestMode && bestModeSc >= 10.0 && (bestModeSc - secondModeSc) >= 1.2) {
+          mode = bestMode;
+        }
+      }
+
+      // 2. Score Frequency (1000, 2000, 3000, 4000) across 4 consecutive segments
+      if (n >= 4) {
+        const freqCands = ['1000', '2000', '3000', '4000'];
+        let bestFreqSc = -9999, secondFreqSc = -9999, bestFreq = null;
+        for (let i = Math.min(2, Math.max(0, n - 4)); i <= n - 4; i++) {
+          const s0 = segs[i], s1 = segs[i + 1], s2 = segs[i + 2], s3 = segs[i + 3];
+          if ((s0[1] - s0[0]) > bandH * 1.1 || (s1[1] - s1[0]) > bandH * 1.1 ||
+              (s2[1] - s2[0]) > bandH * 1.1 || (s3[1] - s3[0]) > bandH * 1.1) continue;
+          const zerosSc = score5x7Char(roi, cw, yTop, bandH, s1[0], s1[1], '0')
+                        + score5x7Char(roi, cw, yTop, bandH, s2[0], s2[1], '0')
+                        + score5x7Char(roi, cw, yTop, bandH, s3[0], s3[1], '0');
+          const hBonus = (i + 4 < n) ? Math.max(0, score5x7Char(roi, cw, yTop, bandH, segs[i + 4][0], segs[i + 4][1], 'H') * 0.4) : 0;
+          const gapBonus = (i > 0 && (s0[0] - segs[i - 1][1]) > bandH * 0.20) ? 3.0 : 0.0;
+
+          for (const fc of freqCands) {
+            const sc = score5x7Char(roi, cw, yTop, bandH, s0[0], s0[1], fc[0]) + zerosSc + hBonus + gapBonus;
+            if (sc > bestFreqSc) {
+              if (bestFreq !== fc) secondFreqSc = bestFreqSc;
+              bestFreqSc = sc;
+              bestFreq = fc;
+            } else if (fc !== bestFreq && sc > secondFreqSc) {
+              secondFreqSc = sc;
+            }
+          }
+        }
+        if (bestFreq && bestFreqSc >= 16.0 && (bestFreqSc - secondFreqSc) >= 1.5) {
+          freq = parseInt(bestFreq, 10);
+        }
+      }
+
+      return { mode, freq };
     }
 
     // =========================================================================
@@ -979,21 +1131,29 @@
         const exactDb = dbReadable ? match5x7Db(binary, w, h) : null;
         if (exactDb !== null) db = exactDb;
 
-        if (window.Tesseract) {
+        const modeReadable = modeDarkRatio >= 0.015 && modeMeanRed < 238;
+        const freqReadable = freqDarkRatio >= 0.015 && freqMeanRed < 238;
+        const exactRow1 = match5x7Row1Left(binary, w, h);
+        if (modeReadable && exactRow1.mode !== null) mode = exactRow1.mode;
+        if (freqReadable && exactRow1.freq !== null) freq = exactRow1.freq;
+
+        if (window.Tesseract && ((modeReadable && mode === '?') || (freqReadable && freq === '?') || (dbReadable && db === '?'))) {
           try {
-            const row1Canvas = createDilatedBinaryCanvas(binary, w, h, 0.03, 0.68, 0.06, 0.50);
-            const res = await Tesseract.recognize(row1Canvas, 'eng');
-            const fullText = res.data.text || '';
-            const row1Conf = res.data.confidence || 0;
-
-            if (row1Conf >= 20 && modeDarkRatio >= 0.015 && modeMeanRed < 238) {
-              mode = parseAcModeOnly(fullText);
+            let fullText = '';
+            if ((modeReadable && mode === '?') || (freqReadable && freq === '?')) {
+              const row1Canvas = createDilatedBinaryCanvas(binary, w, h, 0.03, 0.68, 0.06, 0.50);
+              const res = await Tesseract.recognize(row1Canvas, 'eng');
+              fullText = res.data.text || '';
+              const row1Conf = res.data.confidence || 0;
+              if (row1Conf >= 20 && modeReadable && mode === '?') {
+                mode = parseAcModeOnly(fullText);
+              }
+              if (row1Conf >= 20 && freqReadable && freq === '?') {
+                freq = parseMinoriFreq(fullText);
+              }
             }
-            if (row1Conf >= 20 && freqDarkRatio >= 0.015 && freqMeanRed < 238) {
-              freq = parseMinoriFreq(fullText);
-            }
 
-            if (exactDb === null && dbReadable) {
+            if (dbReadable && db === '?') {
               const dbCanvas = createDilatedBinaryCanvas(binary, w, h, 0.64, 0.97, 0.06, 0.50);
               const resDb = await Tesseract.recognize(dbCanvas, 'eng');
               if ((resDb.data.confidence || 0) >= 45) {
