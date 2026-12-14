@@ -324,6 +324,51 @@
     // =========================================================================
     // AUTO-CROP YELLOW-GREEN LCD RECTANGLE
     // =========================================================================
+    function stretchCroppedLcdInk(canvas) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const ctx = canvas.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const n = w * h;
+
+      // Hitung persentil 3% dan 96% pada area tengah LCD (hindari pinggiran bezel hitam)
+      const hist = new Int32Array(256);
+      let count = 0;
+      const y0 = Math.floor(h * 0.10), y1 = Math.ceil(h * 0.90);
+      const x0 = Math.floor(w * 0.05), x1 = Math.ceil(w * 0.95);
+      for (let y = y0; y < y1; y++) {
+        const row = y * w;
+        for (let x = x0; x < x1; x++) {
+          hist[data[(row + x) * 4]]++;
+          count++;
+        }
+      }
+
+      let low = 0, high = 255, acc = 0;
+      const tLow = count * 0.02;
+      const tHigh = count * 0.92;
+      for (let v = 0; v < 256; v++) {
+        acc += hist[v];
+        if (acc <= tLow) low = v;
+        if (acc <= tHigh) high = v;
+      }
+      const span = Math.max(15, high - low);
+
+      for (let i = 0; i < n; i++) {
+        const idx = i * 4;
+        const r = data[idx];
+        const norm = Math.max(0, Math.min(1, (r - low) / span));
+        const newR = Math.round(Math.pow(norm, 1.45) * 255);
+        const ratio = r > 4 ? newR / r : 1;
+        data[idx]     = newR;
+        data[idx + 1] = Math.max(0, Math.min(255, Math.round(data[idx + 1] * (0.35 + 0.65 * ratio))));
+        data[idx + 2] = Math.max(0, Math.min(255, Math.round(data[idx + 2] * (0.35 + 0.65 * ratio))));
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
+    }
+
     function autoCropLcdCanvas(img) {
       const proxyMax = 640;
       const pScale = img.width > proxyMax ? proxyMax / img.width : 1;
@@ -563,6 +608,23 @@
       return total > 0 ? dark / total : 0;
     }
 
+    function calcRoiMeanRed(red, width, height, x0Frac, x1Frac, y0Frac, y1Frac) {
+      const x0 = Math.max(0, Math.floor(width * x0Frac));
+      const x1 = Math.min(width, Math.ceil(width * x1Frac));
+      const y0 = Math.max(0, Math.floor(height * y0Frac));
+      const y1 = Math.min(height, Math.ceil(height * y1Frac));
+      let sum = 0;
+      let total = 0;
+      for (let y = y0; y < y1; y++) {
+        const row = y * width;
+        for (let x = x0; x < x1; x++) {
+          sum += red[row + x];
+          total++;
+        }
+      }
+      return total > 0 ? sum / total : 255;
+    }
+
     function measureLcdClarity(red, width, height) {
       const y0 = Math.floor(height * 0.12);
       const y1 = Math.floor(height * 0.85);
@@ -772,7 +834,7 @@
         }
       }
 
-      return bestCand ? parseInt(bestCand, 10) : null;
+      return (bestCand && bestTotal >= 6.0) ? parseInt(bestCand, 10) : null;
     }
 
     // =========================================================================
@@ -829,49 +891,47 @@
 
     function parseAcModeOnly(text) {
       const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!clean) return '?';
       if (clean.includes('ACR')) return 'ACR';
       if (clean.includes('ACL')) return 'ACL';
-      const head = clean.slice(0, 4);
-      return /[RK]/.test(head.slice(1, 4)) ? 'ACR' : 'ACL';
+      const head = clean.slice(0, 5);
+      if (/A[C0O]?[RK]/.test(head)) return 'ACR';
+      if (/A[C0O]?[LI1]/.test(head)) return 'ACL';
+      return '?';
     }
 
-    // Constrained strictly to 1000, 2000, 3000, 4000 Hz
+    // Constrained strictly to 1000, 2000, 3000, 4000 Hz (or '?' if unreadable)
     function parseMinoriFreq(text) {
       const up = text.toUpperCase();
       const hzIdx = up.search(/H[Z2]|HZ|[A-Z][Z2][CP]/);
+      if (hzIdx <= 0 && !/\b[1-4][0O@GQDa]{2,3}\b/.test(up)) return '?';
       let chunk = hzIdx > 0 ? up.slice(Math.max(0, hzIdx - 6), hzIdx) : up;
       chunk = chunk.replace(/^(ACL|ACR)[:\s]*/i, '').trim();
 
       const digitsOnly = chunk
         .replace(/[O@GQDa]/gi, '0')
         .replace(/[Il|]/g, '1')
-        .replace(/[Z]/gi, '2')
-        .replace(/[E]/gi, '3')
-        .replace(/[A]/gi, '4')
+        .replace(/[Z]/g, '2')
+        .replace(/[E]/g, '3')
+        .replace(/[A]/g, '4')
         .replace(/[^0-9]/g, '');
 
-      let freq = 1000;
-      if (digitsOnly.length >= 1) {
-        const first = digitsOnly[0];
-        if (first === '1') freq = 1000;
-        else if (first === '2') freq = 2000;
-        else if (first === '3') freq = 3000;
-        else if (first === '4') freq = 4000;
-        else {
-          const num = parseInt(digitsOnly, 10);
-          freq = FREQ_OPTIONS.reduce((p, c) => Math.abs(c - num) < Math.abs(p - num) ? c : p);
-        }
-      }
-      return freq;
+      if (digitsOnly.length === 0) return '?';
+      const first = digitsOnly[0];
+      if (first === '1') return 1000;
+      if (first === '2') return 2000;
+      if (first === '3') return 3000;
+      if (first === '4') return 4000;
+      return '?';
     }
 
     function parseDbFallback(text) {
       const up = text.toUpperCase().replace(/\s+/g, '');
       const m = up.match(/([0-9O@GQDaI]{1,2})\s*D[B8]/);
-      const raw = m ? m[1] : up.replace(/[^0-9O@GQDaI]/g, '');
-      const body = raw.replace(/[O@GQDa]/gi, '0').replace(/[I]/g, '1').replace(/[S]/g, '5');
+      if (!m) return '?';
+      const body = m[1].replace(/[O@GQDa]/gi, '0').replace(/[I]/g, '1').replace(/[S]/g, '5');
       const val = parseInt(body, 10);
-      if (isNaN(val)) return 10;
+      if (isNaN(val) || val < 0 || val > 25) return '?';
       return DB_OPTIONS.reduce((p, c) => Math.abs(c - val) < Math.abs(p - val) ? c : p);
     }
 
@@ -880,7 +940,7 @@
     // =========================================================================
     async function analyzeImageElement(img, fileName, presetMeta = null) {
       const filteredCanvas = enhanceFullImageCanvas(img);
-      const lcdCanvas = autoCropLcdCanvas(filteredCanvas);
+      const lcdCanvas = stretchCroppedLcdInk(autoCropLcdCanvas(filteredCanvas));
       const w = lcdCanvas.width;
       const h = lcdCanvas.height;
       const ctx = lcdCanvas.getContext('2d');
@@ -889,9 +949,9 @@
       const { binary, red } = computeBinaryRedChannel(imageData, w, h);
       const clarityPct = presetMeta ? 100 : measureLcdClarity(red, w, h);
 
-      let mode = presetMeta ? presetMeta.mode : 'ACL';
-      let freq = presetMeta ? presetMeta.freq : 1000;
-      let db = presetMeta ? presetMeta.db : 10;
+      let mode = presetMeta ? presetMeta.mode : '?';
+      let freq = presetMeta ? presetMeta.freq : '?';
+      let db = presetMeta ? presetMeta.db : '?';
 
       const useOcr = document.getElementById('enableOcrToggle').checked;
       if (!presetMeta && useOcr) {
@@ -917,23 +977,43 @@
         }
       }
 
+      // Readability guard for real photos (prevents silent false OFF on blown-out/unreadable LCDs)
+      const row1DarkRatio = calcRoiRatio(binary, w, h, 0.03, 0.97, 0.06, 0.50);
+      const lcdReadable = presetMeta ? true : (clarityPct >= 55 && row1DarkRatio >= 0.012);
+
       // Patient Response (Col 0)
       const pasienRatio = calcRoiRatio(binary, w, h, 0.05, 0.125, 0.52, 0.88);
-      const pasienOn = pasienRatio > PASIEN_THRESHOLD;
+      const pasienMeanRed = calcRoiMeanRed(red, w, h, 0.05, 0.125, 0.52, 0.88);
+      let pasienOn;
+      if (pasienRatio > PASIEN_THRESHOLD) {
+        pasienOn = true;
+      } else if (lcdReadable && pasienMeanRed < 238) {
+        pasienOn = false;
+      } else {
+        pasienOn = '?';
+      }
 
       // Stimulus ROI locked to Col 7-8 (x: 0.44..0.57) — tuned for 5-20 dB (1-3 small bars)
       const stimX0 = 0.44;
       const stimX1 = 0.57;
       const stimLowRatio = calcRoiRatio(binary, w, h, stimX0, stimX1, 0.68, 0.86);
-      const stimOn = stimLowRatio > 0.010;
+      const stimMeanRed = calcRoiMeanRed(red, w, h, stimX0, stimX1, 0.68, 0.86);
+      let stimOn;
+      if (stimLowRatio > 0.010) {
+        stimOn = true;
+      } else if (lcdReadable && stimMeanRed < 238) {
+        stimOn = false;
+      } else {
+        stimOn = '?';
+      }
 
       // Draw color-coded ROI overlay
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#f59e0b';
       ctx.strokeRect(w * 0.03, h * 0.06, w * 0.94, h * 0.44);
-      ctx.strokeStyle = pasienOn ? '#10b981' : '#94a3b8';
+      ctx.strokeStyle = pasienOn === '?' ? '#f43f5e' : (pasienOn ? '#10b981' : '#94a3b8');
       ctx.strokeRect(w * 0.05, h * 0.52, w * 0.075, h * 0.36);
-      ctx.strokeStyle = stimOn ? '#3b82f6' : '#94a3b8';
+      ctx.strokeStyle = stimOn === '?' ? '#f43f5e' : (stimOn ? '#3b82f6' : '#94a3b8');
       ctx.strokeRect(w * stimX0, h * 0.52, w * (stimX1 - stimX0), h * 0.36);
 
       return {
@@ -1073,6 +1153,9 @@
     // CLINICAL STATUS LOGIC
     // =========================================================================
     function getStatusInfo(rec) {
+      if (rec.mode === '?' || rec.freq === '?' || rec.db === '?' || rec.pasienOn === '?' || rec.stimOn === '?') {
+        return { label: 'Error Baca — Ulangi Tes', badgeClass: 'bg-rose-50 text-rose-700 border-rose-300', dotClass: 'bg-rose-600' };
+      }
       if (rec.pasienOn && rec.stimOn) {
         return { label: 'Didengar (Valid)', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200', dotClass: 'bg-emerald-500' };
       }
@@ -1123,17 +1206,28 @@
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50/80 transition';
 
-        const modeOpts = MODE_OPTIONS.map(m =>
-          `<option value="${m}" ${rec.mode === m ? 'selected' : ''}>${m}</option>`
-        ).join('');
+        const modeOpts = (rec.mode === '?' ? `<option value="?" selected>?</option>` : '') +
+          MODE_OPTIONS.map(m =>
+            `<option value="${m}" ${rec.mode === m ? 'selected' : ''}>${m}</option>`
+          ).join('');
 
-        const freqOpts = FREQ_OPTIONS.map(f =>
-          `<option value="${f}" ${rec.freq === f ? 'selected' : ''}>${f} Hz</option>`
-        ).join('');
+        const freqOpts = (rec.freq === '?' ? `<option value="?" selected>? Hz</option>` : '') +
+          FREQ_OPTIONS.map(f =>
+            `<option value="${f}" ${rec.freq === f ? 'selected' : ''}>${f} Hz</option>`
+          ).join('');
 
-        const dbOpts = DB_OPTIONS.map(d =>
-          `<option value="${d}" ${rec.db === d ? 'selected' : ''}>${d} dB</option>`
-        ).join('');
+        const dbOpts = (rec.db === '?' ? `<option value="?" selected>? dB</option>` : '') +
+          DB_OPTIONS.map(d =>
+            `<option value="${d}" ${rec.db === d ? 'selected' : ''}>${d} dB</option>`
+          ).join('');
+
+        const modeSelCls = rec.mode === '?' ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-800';
+        const freqSelCls = rec.freq === '?' ? 'border-rose-300 bg-rose-50 text-rose-700 font-semibold' : 'border-slate-200 bg-white text-slate-800';
+        const dbSelCls = rec.db === '?' ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-slate-200 bg-white text-slate-800';
+        const pasienBadgeCls = rec.pasienOn === '?' ? 'bg-rose-50 text-rose-700 border border-rose-200' : (rec.pasienOn ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400');
+        const pasienLabel = rec.pasienOn === '?' ? '?' : (rec.pasienOn ? 'ON' : 'OFF');
+        const stimBadgeCls = rec.stimOn === '?' ? 'bg-rose-50 text-rose-700 border border-rose-200' : (rec.stimOn ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-400');
+        const stimLabel = rec.stimOn === '?' ? '?' : (rec.stimOn ? 'ON' : 'OFF');
 
         tr.innerHTML = `
           <td class="py-2.5 px-3 text-center font-mono-tech text-slate-500">${idx + 1}</td>
@@ -1146,28 +1240,28 @@
             <div class="font-medium text-slate-800 truncate max-w-[140px]" title="${escapeHtml(rec.fileName)}">${escapeHtml(rec.fileName)}</div>
           </td>
           <td class="py-2.5 px-3">
-            <select onchange="updateRecordField('${rec.id}', 'mode', this.value)" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <select onchange="updateRecordField('${rec.id}', 'mode', this.value)" class="px-2 py-1 rounded-md border font-mono-tech font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 ${modeSelCls}">
               ${modeOpts}
             </select>
           </td>
           <td class="py-2.5 px-3">
-            <select onchange="updateRecordField('${rec.id}', 'freq', Number(this.value))" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <select onchange="updateRecordField('${rec.id}', 'freq', this.value === '?' ? '?' : Number(this.value))" class="px-2 py-1 rounded-md border font-mono-tech focus:outline-none focus:ring-1 focus:ring-blue-500 ${freqSelCls}">
               ${freqOpts}
             </select>
           </td>
           <td class="py-2.5 px-3">
-            <select onchange="updateRecordField('${rec.id}', 'db', Number(this.value))" class="px-2 py-1 rounded-md border border-slate-200 bg-white font-mono-tech font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <select onchange="updateRecordField('${rec.id}', 'db', this.value === '?' ? '?' : Number(this.value))" class="px-2 py-1 rounded-md border font-mono-tech font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 ${dbSelCls}">
               ${dbOpts}
             </select>
           </td>
           <td class="py-2.5 px-3 text-center">
-            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${rec.pasienOn ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'}">
-              ${rec.pasienOn ? 'ON' : 'OFF'}
+            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${pasienBadgeCls}">
+              ${pasienLabel}
             </span>
           </td>
           <td class="py-2.5 px-3 text-center">
-            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${rec.stimOn ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-400'}">
-              ${rec.stimOn ? 'ON' : 'OFF'}
+            <span class="inline-block px-2 py-0.5 rounded font-mono-tech font-semibold ${stimBadgeCls}">
+              ${stimLabel}
             </span>
           </td>
           <td class="py-2.5 px-3">
@@ -1231,8 +1325,10 @@
       const rec = RECORDS.find(r => r.id === id);
       if (!rec) return;
       document.getElementById('modalTitle').textContent = rec.fileName;
+      const freqText = rec.freq === '?' ? '? Hz' : `${rec.freq} Hz`;
+      const dbText = rec.db === '?' ? '? dB' : `${rec.db} dB`;
       document.getElementById('modalSubtitle').textContent =
-        `${rec.mode} | ${rec.freq} Hz | ${rec.db} dB — ${getClarityBadge(rec.clarityPct).text}`;
+        `${rec.mode} | ${freqText} | ${dbText} — ${getClarityBadge(rec.clarityPct).text}`;
       document.getElementById('modalImage').src = rec.annotatedUrl;
       document.getElementById('previewModal').classList.remove('hidden');
     }
@@ -1323,7 +1419,8 @@
       const pendingMap = {};
 
       RECORDS.forEach(rec => {
-        const isValid = rec.pasienOn && rec.stimOn;
+        if (rec.mode === '?' || rec.freq === '?' || rec.db === '?' || rec.pasienOn === '?' || rec.stimOn === '?') return;
+        const isValid = rec.pasienOn === true && rec.stimOn === true;
         if (isValid) {
           const target = rec.mode === 'ACL' ? leftValid : rightValid;
           if (target[rec.freq] === undefined || rec.db < target[rec.freq]) {
@@ -1365,8 +1462,8 @@
           r.mode,
           r.freq,
           r.db,
-          r.pasienOn ? 'ON' : 'OFF',
-          r.stimOn ? 'ON' : 'OFF',
+          r.pasienOn === '?' ? '?' : (r.pasienOn ? 'ON' : 'OFF'),
+          r.stimOn === '?' ? '?' : (r.stimOn ? 'ON' : 'OFF'),
           getStatusInfo(r).label,
           getClarityBadge(r.clarityPct).text,
           r.fileName
@@ -1382,7 +1479,7 @@
 
       const leftMap = {}, rightMap = {};
       RECORDS.forEach(r => {
-        if (!(r.pasienOn && r.stimOn)) return;
+        if (r.mode === '?' || r.freq === '?' || r.db === '?' || r.pasienOn !== true || r.stimOn !== true) return;
         const target = r.mode === 'ACL' ? leftMap : rightMap;
         if (target[r.freq] === undefined || r.db < target[r.freq]) target[r.freq] = r.db;
       });
@@ -1436,7 +1533,14 @@
         const rec = await analyzeImageElement(img, fileName);
         RECORDS.push(rec);
         renderAll();
-        showToast(`Foto ESP32-CAM (${rec.mode} ${rec.freq}Hz ${rec.db}dB) berhasil dianalisis!`, 'success');
+        const hasErr = rec.mode === '?' || rec.freq === '?' || rec.db === '?' || rec.pasienOn === '?' || rec.stimOn === '?';
+        const fLbl = rec.freq === '?' ? '? Hz' : `${rec.freq}Hz`;
+        const dLbl = rec.db === '?' ? '? dB' : `${rec.db}dB`;
+        if (hasErr) {
+          showToast(`Error baca (${rec.mode} | ${fLbl} | ${dLbl}) — cek pencahayaan/posisi kamera & ulangi tes!`, 'warning');
+        } else {
+          showToast(`Foto ESP32-CAM (${rec.mode} ${fLbl} ${dLbl}) berhasil dianalisis!`, 'success');
+        }
       } catch (err) {
         console.error(err);
         showToast('Gagal memproses foto dari ESP32-CAM.', 'error');
