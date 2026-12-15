@@ -153,24 +153,74 @@
             </span>
             Grafik Audiogram Klinis (1000–4000 Hz &bull; 5–20 dB)
           </h2>
-          <p class="text-xs text-slate-500 mt-0.5">Otomatis memplot <strong>X</strong> biru (ACL Valid), <strong>O</strong> merah (ACR Valid), dan titik abu-abu untuk posisi yang sedang dicek.</p>
+          <p class="text-xs text-slate-500 mt-0.5">Plot semua titik terlebih dahulu, lalu aktifkan <strong>Tarik Garis Ambang</strong> untuk menghubungkan ambang dengar terendah.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-3 text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-          <span class="inline-flex items-center gap-1.5 font-semibold text-blue-700">
-            <span class="font-mono-tech font-bold text-sm leading-none">X</span> ACL Kiri (Valid)
-          </span>
-          <span class="text-slate-300">|</span>
-          <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600">
-            <span class="font-mono-tech font-bold text-sm leading-none">O</span> ACR Kanan (Valid)
-          </span>
-          <span class="text-slate-300">|</span>
-          <span class="inline-flex items-center gap-1.5 font-medium text-slate-500">
-            <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span> Belum Valid / Dicek
-          </span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="toggleThresholdLineBtn" onclick="toggleThresholdLines()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+            <i data-lucide="git-commit-horizontal" class="w-3.5 h-3.5"></i>
+            <span id="toggleThresholdLabel">Tarik Garis Ambang: OFF</span>
+          </button>
+          <button id="downloadChartBtn" onclick="downloadChartImage()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition cursor-pointer">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            Simpan Grafik
+          </button>
         </div>
       </div>
+
+      <div class="flex flex-wrap items-center gap-3 text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 mb-3 w-fit">
+        <span class="inline-flex items-center gap-1.5 font-semibold text-blue-700">
+          <span class="font-mono-tech font-bold text-sm leading-none">X</span> ACL Kiri (Valid)
+        </span>
+        <span class="text-slate-300">|</span>
+        <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600">
+          <span class="font-mono-tech font-bold text-sm leading-none">O</span> ACR Kanan (Valid)
+        </span>
+        <span class="text-slate-300">|</span>
+        <span class="inline-flex items-center gap-1.5 font-semibold text-orange-600">
+          <span class="w-2.5 h-2.5 rounded-sm bg-orange-500 inline-block"></span> Anomali / Cek Ulang
+        </span>
+        <span class="text-slate-300">|</span>
+        <span class="inline-flex items-center gap-1.5 font-medium text-slate-500">
+          <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span> Pasien Menebak
+        </span>
+      </div>
+
       <div class="relative h-80 w-full">
         <canvas id="audiogramChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Quick Summary Card (Ringkasan Cepat) -->
+    <section class="card-elevated rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+            </span>
+            Ringkasan Cepat Ambang Dengar (SOP PT Minori)
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">Menampilkan ambang dengar terkecil sebelum putus, status <strong>&gt; 20 dB (Tidak Ada Respon)</strong>, serta peringatan anomali.</p>
+        </div>
+        <span id="anomalySummaryBadge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200"></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 font-semibold">
+              <th class="py-2 px-3">Telinga / Mode</th>
+              <th class="py-2 px-3">1000 Hz</th>
+              <th class="py-2 px-3">2000 Hz</th>
+              <th class="py-2 px-3">3000 Hz</th>
+              <th class="py-2 px-3">4000 Hz</th>
+            </tr>
+          </thead>
+          <tbody id="quickSummaryBody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="5" class="py-4 text-center text-slate-400">Belum ada data hasil pemeriksaan.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
@@ -233,6 +283,7 @@
     // =========================================================================
     const RECORDS = [];
     let audiogramChart = null;
+    let drawThresholdLine = false;
     const MODE_OPTIONS = ['ACL', 'ACR'];
     const FREQ_OPTIONS = [1000, 2000, 3000, 4000];
     const DB_OPTIONS = [5, 10, 15, 20];
@@ -1381,6 +1432,7 @@
     // =========================================================================
     function renderAll() {
       renderTable();
+      renderQuickSummary();
       updateChart();
 
       const hasData = RECORDS.length > 0;
@@ -1500,6 +1552,7 @@
       if (!rec) return;
       rec[field] = value;
       renderTable();
+      renderQuickSummary();
       updateChart();
     }
 
@@ -1546,8 +1599,191 @@
     }
 
     // =========================================================================
+    // CLINICAL THRESHOLD & ANOMALY ENGINE (OPSI A: HENTI SEBELUM PUTUS)
+    // =========================================================================
+    function computeAudiometryAnalysis() {
+      const DB_DESC = [20, 15, 10, 5];
+      const result = { ACL: {}, ACR: {}, anomalyCount: 0, recordRole: {} };
+
+      ['ACL', 'ACR'].forEach(mode => {
+        FREQ_OPTIONS.forEach(freq => {
+          const recs = RECORDS.filter(r =>
+            r.mode === mode && Number(r.freq) === freq && r.db !== '?' && r.pasienOn !== '?' && r.stimOn !== '?'
+          );
+
+          const validDbs = [];
+          const anomalyDbs = [];
+          const guessDbs = [];
+          let hasAnyNoResponse = false;
+          let sawNoResponse = false;
+          let thresholdDb = null;
+
+          const latestByDb = {};
+          DB_DESC.forEach(d => {
+            const atD = recs.filter(r => Number(r.db) === d);
+            if (atD.length === 0) return;
+            // Jika dokter tes ulang di (Mode, Hz, dB) yang sama, grafik & ambang pakai data TERBARU
+            const latest = atD[atD.length - 1];
+            latestByDb[d] = latest;
+            const hasValid = latest.pasienOn === true && latest.stimOn === true;
+            const hasNoResp = latest.pasienOn === false && latest.stimOn === true;
+            const hasGuess = latest.pasienOn === true && latest.stimOn === false;
+
+            if (hasValid) {
+              if (!sawNoResponse) {
+                thresholdDb = d; // Ambang terus turun (20 -> 15 -> 10 -> 5) selama belum putus
+                validDbs.push(d);
+              } else {
+                // Opsi A: sudah ada tidak dengar di dB lebih keras -> dB lebih pelan dianggap Anomali
+                anomalyDbs.push(d);
+                result.anomalyCount++;
+              }
+            } else if (hasNoResp) {
+              hasAnyNoResponse = true;
+              sawNoResponse = true;
+            } else if (hasGuess) {
+              guessDbs.push(d);
+            }
+          });
+
+          // Determine clinical status for this (mode, freq)
+          let status = 'UNTESTED';
+          if (thresholdDb !== null) {
+            status = anomalyDbs.length > 0 ? 'VALID_WITH_ANOMALY' : 'VALID';
+          } else if (anomalyDbs.length > 0) {
+            status = 'ANOMALY_ONLY';
+          } else if (hasAnyNoResponse) {
+            status = 'NO_RESPONSE'; // Tidak dengar sama sekali (20..5 dB) -> > 20 dB
+          } else if (guessDbs.length > 0) {
+            status = 'GUESS_ONLY';
+          }
+
+          result[mode][freq] = {
+            thresholdDb,
+            validDbs,
+            anomalyDbs,
+            guessDbs,
+            status
+          };
+
+          // Tag individual records for Excel (tetap simpan semua capture; yang lama ditandai digantikan)
+          recs.forEach(r => {
+            const d = Number(r.db);
+            if (latestByDb[d] && latestByDb[d].id !== r.id) {
+              result.recordRole[r.id] = 'Digantikan Tes Ulang';
+              return;
+            }
+            if (r.pasienOn === true && r.stimOn === true) {
+              if (anomalyDbs.includes(d)) {
+                result.recordRole[r.id] = 'Anomali (Cek Ulang)';
+              } else if (thresholdDb === d) {
+                result.recordRole[r.id] = 'Ambang Terpilih';
+              } else {
+                result.recordRole[r.id] = 'Valid (Di Atas Ambang)';
+              }
+            } else if (r.pasienOn === true && r.stimOn === false) {
+              result.recordRole[r.id] = 'Pasien Menebak';
+            } else {
+              result.recordRole[r.id] = 'Tanpa Respon';
+            }
+          });
+        });
+      });
+
+      return result;
+    }
+
+    function formatSummaryCellHtml(cell) {
+      if (!cell || cell.status === 'UNTESTED') {
+        return '<span class="text-slate-400">-</span>';
+      }
+      if (cell.status === 'NO_RESPONSE') {
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-semibold border border-rose-200">&gt; 20 dB (Tidak Ada Respon)</span>';
+      }
+      if (cell.status === 'GUESS_ONLY') {
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium">Belum Valid (Tebakan)</span>';
+      }
+      if (cell.status === 'ANOMALY_ONLY') {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 font-semibold border border-orange-200">Anomali (${cell.anomalyDbs.join(', ')} dB) · Cek Ulang</span>`;
+      }
+      let out = `<span class="font-mono-tech font-bold text-slate-800">${cell.thresholdDb} dB</span>`;
+      if (cell.anomalyDbs.length > 0) {
+        out += ` <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 text-[10px] font-semibold border border-orange-200 ml-1">Anomali ${cell.anomalyDbs.join(', ')} dB</span>`;
+      }
+      return out;
+    }
+
+    function renderQuickSummary() {
+      const tbody = document.getElementById('quickSummaryBody');
+      const anomBadge = document.getElementById('anomalySummaryBadge');
+      if (!tbody) return;
+
+      if (RECORDS.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-400">Belum ada data hasil pemeriksaan.</td></tr>';
+        if (anomBadge) anomBadge.classList.add('hidden');
+        return;
+      }
+
+      const analysis = computeAudiometryAnalysis();
+      if (anomBadge) {
+        if (analysis.anomalyCount > 0) {
+          anomBadge.textContent = `${analysis.anomalyCount} Anomali Terdeteksi (Cek Ulang)`;
+          anomBadge.classList.remove('hidden');
+        } else {
+          anomBadge.classList.add('hidden');
+        }
+      }
+
+      const rowsHtml = [
+        { mode: 'ACL', label: '<span class="font-semibold text-blue-700">ACL — Telinga Kiri (X)</span>' },
+        { mode: 'ACR', label: '<span class="font-semibold text-rose-600">ACR — Telinga Kanan (O)</span>' }
+      ].map(row => {
+        const cells = FREQ_OPTIONS.map(f => `<td class="py-2.5 px-3">${formatSummaryCellHtml(analysis[row.mode][f])}</td>`).join('');
+        return `<tr><td class="py-2.5 px-3">${row.label}</td>${cells}</tr>`;
+      }).join('');
+
+      tbody.innerHTML = rowsHtml;
+    }
+
+    // =========================================================================
     // CHART.JS CLINICAL AUDIOGRAM (ZOOMED TO 0..30 dB & 1000..4000 Hz)
     // =========================================================================
+    function toggleThresholdLines() {
+      drawThresholdLine = !drawThresholdLine;
+      const btn = document.getElementById('toggleThresholdLineBtn');
+      const lbl = document.getElementById('toggleThresholdLabel');
+      if (drawThresholdLine) {
+        lbl.textContent = 'Tarik Garis Ambang: ON';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-blue-600 bg-blue-600 text-white hover:bg-blue-700 transition cursor-pointer shadow-sm';
+      } else {
+        lbl.textContent = 'Tarik Garis Ambang: OFF';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer';
+      }
+      updateChart();
+    }
+
+    function downloadChartImage() {
+      const canvas = document.getElementById('audiogramChart');
+      if (!canvas) return;
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = canvas.width;
+      exportCanvas.height = canvas.height + 50;
+      const ectx = exportCanvas.getContext('2d');
+      ectx.fillStyle = '#ffffff';
+      ectx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+      ectx.fillStyle = '#0f172a';
+      ectx.font = 'bold 16px sans-serif';
+      const modeText = drawThresholdLine ? 'Mode Garis Ambang Batas' : 'Mode Plot Semua Titik';
+      ectx.fillText(`Grafik Audiogram Klinis Harmonics X3 (${modeText})`, 20, 30);
+      ectx.drawImage(canvas, 0, 45);
+      const link = document.createElement('a');
+      const today = new Date().toISOString().split('T')[0];
+      link.download = `Grafik_Audiogram_Minori_${today}.png`;
+      link.href = exportCanvas.toDataURL('image/png');
+      link.click();
+      showToast('Gambar grafik audiogram berhasil diunduh!', 'success');
+    }
+
     function initChart() {
       const ctx = document.getElementById('audiogramChart').getContext('2d');
       audiogramChart = new Chart(ctx, {
@@ -1556,41 +1792,81 @@
           labels: FREQ_OPTIONS.map(f => `${f} Hz`),
           datasets: [
             {
+              // 0: ACL Threshold line (active when drawThresholdLine = true)
               label: 'ACL - Telinga Kiri (X)',
               data: FREQ_OPTIONS.map(() => null),
               borderColor: '#2563eb',
               backgroundColor: '#2563eb',
               pointStyle: 'crossRot',
-              pointRadius: 10,
-              pointHoverRadius: 12,
+              pointRadius: 9,
+              pointHoverRadius: 11,
               pointBorderWidth: 3,
               borderWidth: 2.5,
-              spanGaps: true,
+              spanGaps: false,
+              showLine: false,
               tension: 0.1
             },
             {
+              // 1: ACR Threshold line (active when drawThresholdLine = true)
               label: 'ACR - Telinga Kanan (O)',
               data: FREQ_OPTIONS.map(() => null),
               borderColor: '#ef4444',
               backgroundColor: '#ffffff',
               pointStyle: 'circle',
-              pointRadius: 9,
-              pointHoverRadius: 11,
+              pointRadius: 8.5,
+              pointHoverRadius: 10.5,
               pointBorderWidth: 3,
               borderWidth: 2.5,
-              spanGaps: true,
+              spanGaps: false,
+              showLine: false,
               tension: 0.1
             },
             {
-              label: 'Sedang Dicek / Belum Valid',
-              data: FREQ_OPTIONS.map(() => null),
+              // 2: All/Other ACL valid points (scatter-like via {x, y})
+              label: 'ACL - Titik Lain',
+              data: [],
+              borderColor: 'rgba(37, 99, 235, 0.50)',
+              backgroundColor: 'rgba(37, 99, 235, 0.50)',
+              pointStyle: 'crossRot',
+              pointRadius: 7,
+              pointHoverRadius: 9,
+              pointBorderWidth: 2.2,
+              showLine: false
+            },
+            {
+              // 3: All/Other ACR valid points
+              label: 'ACR - Titik Lain',
+              data: [],
+              borderColor: 'rgba(239, 68, 68, 0.50)',
+              backgroundColor: 'rgba(255, 255, 255, 0.7)',
+              pointStyle: 'circle',
+              pointRadius: 6.5,
+              pointHoverRadius: 8.5,
+              pointBorderWidth: 2.2,
+              showLine: false
+            },
+            {
+              // 4: Anomaly points (Orange)
+              label: 'Anomali / Cek Ulang',
+              data: [],
+              borderColor: '#f97316',
+              backgroundColor: '#f97316',
+              pointStyle: 'triangle',
+              pointRadius: 8,
+              pointHoverRadius: 10,
+              pointBorderWidth: 2,
+              showLine: false
+            },
+            {
+              // 5: Patient Guessing points (Grey)
+              label: 'Pasien Menebak',
+              data: [],
               borderColor: '#94a3b8',
               backgroundColor: '#cbd5e1',
-              pointStyle: 'rectRounded',
+              pointStyle: 'circle',
               pointRadius: 6,
               pointHoverRadius: 8,
               pointBorderWidth: 2,
-              borderWidth: 0,
               showLine: false
             }
           ]
@@ -1613,7 +1889,15 @@
             }
           },
           plugins: {
-            legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 10, font: { size: 11 } } },
+            legend: {
+              position: 'bottom',
+              labels: {
+                usePointStyle: true,
+                boxWidth: 10,
+                font: { size: 11 },
+                filter: (item) => !item.text.includes('Titik Lain')
+              }
+            },
             tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y} dB HL` } }
           }
         }
@@ -1622,32 +1906,84 @@
 
     function updateChart() {
       if (!audiogramChart) return;
-      const leftValid = {};
-      const rightValid = {};
-      const pendingMap = {};
+      const analysis = computeAudiometryAnalysis();
 
-      RECORDS.forEach(rec => {
-        if (rec.mode === '?' || rec.freq === '?' || rec.db === '?' || rec.pasienOn === '?' || rec.stimOn === '?') return;
-        const isValid = rec.pasienOn === true && rec.stimOn === true;
-        if (isValid) {
-          const target = rec.mode === 'ACL' ? leftValid : rightValid;
-          if (target[rec.freq] === undefined || rec.db < target[rec.freq]) {
-            target[rec.freq] = rec.db;
-          }
-        } else {
-          pendingMap[rec.freq] = rec.db;
+      const aclThresholdData = FREQ_OPTIONS.map(f => {
+        const c = analysis.ACL[f];
+        return (drawThresholdLine && c && c.thresholdDb !== null) ? c.thresholdDb : null;
+      });
+      const acrThresholdData = FREQ_OPTIONS.map(f => {
+        const c = analysis.ACR[f];
+        return (drawThresholdLine && c && c.thresholdDb !== null) ? c.thresholdDb : null;
+      });
+
+      const aclOtherPts = [];
+      const acrOtherPts = [];
+      const anomalyPts = [];
+      const guessPts = [];
+
+      FREQ_OPTIONS.forEach(f => {
+        const xLabel = `${f} Hz`;
+        // ACL valid points
+        const cL = analysis.ACL[f];
+        if (cL) {
+          cL.validDbs.forEach(d => {
+            if (!drawThresholdLine || d !== cL.thresholdDb) {
+              aclOtherPts.push({ x: xLabel, y: d });
+            }
+          });
+          cL.anomalyDbs.forEach(d => anomalyPts.push({ x: xLabel, y: d }));
+          cL.guessDbs.forEach(d => guessPts.push({ x: xLabel, y: d }));
+        }
+        // ACR valid points
+        const cR = analysis.ACR[f];
+        if (cR) {
+          cR.validDbs.forEach(d => {
+            if (!drawThresholdLine || d !== cR.thresholdDb) {
+              acrOtherPts.push({ x: xLabel, y: d });
+            }
+          });
+          cR.anomalyDbs.forEach(d => anomalyPts.push({ x: xLabel, y: d }));
+          cR.guessDbs.forEach(d => guessPts.push({ x: xLabel, y: d }));
         }
       });
 
-      audiogramChart.data.datasets[0].data = FREQ_OPTIONS.map(f => leftValid[f] ?? null);
-      audiogramChart.data.datasets[1].data = FREQ_OPTIONS.map(f => rightValid[f] ?? null);
-      audiogramChart.data.datasets[2].data = FREQ_OPTIONS.map(f => pendingMap[f] ?? null);
+      // Adjust emphasis slightly when threshold line is ON vs OFF
+      audiogramChart.data.datasets[0].showLine = drawThresholdLine;
+      audiogramChart.data.datasets[0].data = aclThresholdData;
+      audiogramChart.data.datasets[1].showLine = drawThresholdLine;
+      audiogramChart.data.datasets[1].data = acrThresholdData;
+
+      audiogramChart.data.datasets[2].borderColor = drawThresholdLine ? 'rgba(37, 99, 235, 0.48)' : '#2563eb';
+      audiogramChart.data.datasets[2].backgroundColor = drawThresholdLine ? 'rgba(37, 99, 235, 0.48)' : '#2563eb';
+      audiogramChart.data.datasets[2].pointRadius = drawThresholdLine ? 6.5 : 8;
+      audiogramChart.data.datasets[2].data = aclOtherPts;
+
+      audiogramChart.data.datasets[3].borderColor = drawThresholdLine ? 'rgba(239, 68, 68, 0.48)' : '#ef4444';
+      audiogramChart.data.datasets[3].backgroundColor = drawThresholdLine ? 'rgba(255, 255, 255, 0.65)' : '#ffffff';
+      audiogramChart.data.datasets[3].pointRadius = drawThresholdLine ? 6 : 7.5;
+      audiogramChart.data.datasets[3].data = acrOtherPts;
+
+      audiogramChart.data.datasets[4].data = anomalyPts;
+      audiogramChart.data.datasets[5].data = guessPts;
+
       audiogramChart.update();
     }
 
     // =========================================================================
-    // CLEAN SHEETJS EXCEL (.XLSX) EXPORT (PT MINORI SOP)
+    // CLEAN SHEETJS EXCEL (.XLSX) EXPORT (PT MINORI SOP — LENGKAP)
     // =========================================================================
+    function formatExcelCellText(cell) {
+      if (!cell || cell.status === 'UNTESTED') return { val: '-', note: 'Belum diuji' };
+      if (cell.status === 'NO_RESPONSE') return { val: '> 20 dB', note: 'Tidak Ada Respon (20–5 dB)' };
+      if (cell.status === 'GUESS_ONLY') return { val: '-', note: 'Belum Valid (Tebakan)' };
+      if (cell.status === 'ANOMALY_ONLY') return { val: `Anomali (${cell.anomalyDbs.join(', ')} dB)`, note: 'Perlu tes ulang' };
+      const note = cell.anomalyDbs.length > 0
+        ? `Anomali di ${cell.anomalyDbs.join(', ')} dB`
+        : 'Normal';
+      return { val: `${cell.thresholdDb} dB`, note };
+    }
+
     function exportToExcel() {
       if (!window.XLSX) {
         showToast('Library Excel belum termuat.', 'error');
@@ -1658,10 +1994,14 @@
         return;
       }
 
+      const today = new Date().toISOString().split('T')[0];
+      const analysis = computeAudiometryAnalysis();
+
       const rows = [
-        ['LAPORAN HASIL PEMERIKSAAN AUDIOMETRI (SOP PT MINORI) — HARMONIC X3'],
+        ['LAPORAN HASIL CAPTURE AUDIOMETRI — PT MINORI'],
+        [`Tanggal: ${today}  |  Total Capture: ${RECORDS.length}`],
         [],
-        ['No', 'Mode', 'Frekuensi (Hz)', 'Intensitas (dB)', 'Respon Pasien', 'Stimulus', 'Status Klinis', 'Kejelasan Gambar', 'Sumber Foto']
+        ['No', 'Mode', 'Frekuensi (Hz)', 'Intensitas (dB)', 'Pasien', 'Stimulus', 'Status Klinis', 'Status Ambang', 'Kejelasan', 'Nama File']
       ];
 
       RECORDS.forEach((r, i) => {
@@ -1673,48 +2013,55 @@
           r.pasienOn === '?' ? '?' : (r.pasienOn ? 'ON' : 'OFF'),
           r.stimOn === '?' ? '?' : (r.stimOn ? 'ON' : 'OFF'),
           getStatusInfo(r).label,
+          analysis.recordRole[r.id] || '-',
           getClarityBadge(r.clarityPct).text,
           r.fileName
         ]);
       });
 
       const ws1 = XLSX.utils.aoa_to_sheet(rows);
-      ws1['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }];
-      ws1['!cols'] = [
-        { wch: 6 }, { wch: 8 }, { wch: 15 }, { wch: 18 }, { wch: 15 },
-        { wch: 11 }, { wch: 15 }, { wch: 12 }, { wch: 30 }, { wch: 18 }, { wch: 30 }
+      ws1['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 9 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }
       ];
-
-      const leftMap = {}, rightMap = {};
-      RECORDS.forEach(r => {
-        if (r.mode === '?' || r.freq === '?' || r.db === '?' || r.pasienOn !== true || r.stimOn !== true) return;
-        const target = r.mode === 'ACL' ? leftMap : rightMap;
-        if (target[r.freq] === undefined || r.db < target[r.freq]) target[r.freq] = r.db;
-      });
+      ws1['!cols'] = [
+        { wch: 5 }, { wch: 8 }, { wch: 14 }, { wch: 14 }, { wch: 9 },
+        { wch: 10 }, { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 28 }
+      ];
 
       const summaryRows = [
-        ['RINGKASAN AMBANG DENGAR VALID — PT MINORI (dB HL)'],
+        ['RINGKASAN AMBANG DENGAR PASIEN — PT MINORI'],
+        [`Tanggal: ${today}  |  SOP: ACL/ACR, 1000–4000 Hz, 5–20 dB, MSK OFF`],
         [],
-        ['Frekuensi (Hz)', 'Telinga Kiri (ACL)', 'Telinga Kanan (ACR)']
+        ['Frekuensi (Hz)', 'Kiri — ACL (dB)', 'Status ACL', 'Kanan — ACR (dB)', 'Status ACR']
       ];
 
+      const leftVals = [], rightVals = [];
       FREQ_OPTIONS.forEach(f => {
-        summaryRows.push([
-          f,
-          leftMap[f] !== undefined ? `${leftMap[f]} dB` : '-',
-          rightMap[f] !== undefined ? `${rightMap[f]} dB` : '-'
-        ]);
+        const l = formatExcelCellText(analysis.ACL[f]);
+        const r = formatExcelCellText(analysis.ACR[f]);
+        if (analysis.ACL[f]?.thresholdDb !== null) leftVals.push(analysis.ACL[f].thresholdDb);
+        if (analysis.ACR[f]?.thresholdDb !== null) rightVals.push(analysis.ACR[f].thresholdDb);
+        summaryRows.push([f, l.val, l.note, r.val, r.note]);
       });
 
+      const ptaLeft = leftVals.length ? (leftVals.reduce((a, b) => a + b, 0) / leftVals.length).toFixed(1) + ' dB' : '-';
+      const ptaRight = rightVals.length ? (rightVals.reduce((a, b) => a + b, 0) / rightVals.length).toFixed(1) + ' dB' : '-';
+      summaryRows.push([]);
+      summaryRows.push(['Rata-rata (PTA)', ptaLeft, 'Telinga Kiri (ACL)', ptaRight, 'Telinga Kanan (ACR)']);
+      summaryRows.push(['Total Anomali', `${analysis.anomalyCount} titik`, analysis.anomalyCount > 0 ? 'Cek ulang titik oranye' : 'Tidak ada anomali', '', '']);
+
       const ws2 = XLSX.utils.aoa_to_sheet(summaryRows);
-      ws2['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }];
-      ws2['!cols'] = [{ wch: 18 }, { wch: 24 }, { wch: 24 }];
+      ws2['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } }
+      ];
+      ws2['!cols'] = [{ wch: 18 }, { wch: 20 }, { wch: 26 }, { wch: 20 }, { wch: 26 }];
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws1, 'Hasil_Audiometri');
       XLSX.utils.book_append_sheet(wb, ws2, 'Ringkasan_Audiogram');
 
-      const today = new Date().toISOString().split('T')[0];
       const outName = `Hasil_Audiometri_Minori_${today}.xlsx`;
       XLSX.writeFile(wb, outName);
       showToast(`File ${outName} berhasil diunduh!`, 'success');
