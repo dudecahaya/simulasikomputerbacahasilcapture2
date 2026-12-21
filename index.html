@@ -160,6 +160,47 @@
       </div>
     </section>
 
+    <!-- Live Webcam / Iriun Webcam HP Card -->
+    <section class="card-elevated rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="video" class="w-3.5 h-3.5"></i>
+          </span>
+          Kamera Live (Iriun Webcam HP / USB Webcam)
+        </h2>
+        <span id="camStatusBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Kamera mati</span>
+      </div>
+
+      <div class="flex flex-wrap items-end gap-2.5">
+        <div class="flex-1 min-w-[210px]">
+          <label for="cameraSelect" class="block text-[11px] font-semibold text-slate-600 mb-1">Pilih Sumber Kamera (otomatis terdeteksi)</label>
+          <select id="cameraSelect" onchange="onCameraChoiceChange()" class="w-full px-3 py-2 rounded-xl text-xs border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500">
+            <option value="">Klik "Buka Kamera" untuk mendeteksi Iriun / Webcam...</option>
+          </select>
+        </div>
+        <button id="startCamBtn" type="button" onclick="startLiveCamera()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer">
+          <i data-lucide="video" class="w-3.5 h-3.5"></i>
+          Buka Kamera
+        </button>
+        <button id="snapCamBtn" type="button" onclick="captureLiveFrame()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+          <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+          Ambil Foto &amp; Analisis (Spasi)
+        </button>
+        <button id="stopCamBtn" type="button" onclick="stopLiveCamera()" disabled class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 border border-slate-200 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+          Tutup
+        </button>
+      </div>
+
+      <div id="liveCamPreviewWrap" class="hidden mt-4 relative bg-slate-950 rounded-xl overflow-hidden border border-slate-800">
+        <video id="liveCamVideo" autoplay playsinline muted class="w-full max-h-[380px] object-contain mx-auto block"></video>
+        <div class="px-3 py-1.5 bg-slate-900/90 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+          <span>Arahkan ke <b>QR Code</b> (auto-isi ID) atau <b>LCD Harmonic X3</b> (auto-masuk audiogram)</span>
+          <span class="text-emerald-300 font-semibold">Pintasan: tekan Spasi untuk jepret</span>
+        </div>
+      </div>
+    </section>
+
     <!-- Upload Card -->
     <section class="card-elevated rounded-2xl p-5">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
@@ -2461,6 +2502,177 @@
         }
       }
     }
+
+    // =========================================================================
+    // KAMERA LIVE WEBCAM / IRIUN WEBCAM HP (OTOMATIS DETEKSI QR vs LCD)
+    // =========================================================================
+    let liveCamStream = null;
+    let liveCamBusy = false;
+
+    async function refreshCameraList(preferredId) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      const select = document.getElementById('cameraSelect');
+      if (!select) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter(d => d.kind === 'videoinput');
+      const currentVal = preferredId || select.value;
+
+      if (cams.length === 0) {
+        select.innerHTML = '<option value="">Belum ada kamera terdeteksi — buka Iriun / colok Webcam</option>';
+        return;
+      }
+
+      select.innerHTML = cams.map((c, idx) => {
+        const label = c.label || `Kamera ${idx + 1}`;
+        return `<option value="${escapeHtml(c.deviceId)}">${escapeHtml(label)}</option>`;
+      }).join('');
+
+      if (currentVal && cams.some(c => c.deviceId === currentVal)) {
+        select.value = currentVal;
+      } else {
+        // Prioritaskan otomatis kamera HP (Iriun / DroidCam) jika terdeteksi
+        const phoneCam = cams.find(c => /iriun|droidcam|epoccam|camo|usb/i.test(c.label || ''));
+        if (phoneCam) select.value = phoneCam.deviceId;
+      }
+    }
+
+    async function startLiveCamera(forcedDeviceId) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Browser tidak mendukung akses kamera. Gunakan Google Chrome terbaru.', 'error');
+        return;
+      }
+
+      const select = document.getElementById('cameraSelect');
+      const badge = document.getElementById('camStatusBadge');
+      const previewWrap = document.getElementById('liveCamPreviewWrap');
+      const video = document.getElementById('liveCamVideo');
+      const snapBtn = document.getElementById('snapCamBtn');
+      const stopBtn = document.getElementById('stopCamBtn');
+
+      stopLiveCamera(true);
+
+      const targetId = forcedDeviceId || (select ? select.value : '');
+      const constraints = {
+        video: targetId
+          ? { deviceId: { exact: targetId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+          : { width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false
+      };
+
+      try {
+        liveCamStream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (video) video.srcObject = liveCamStream;
+        if (previewWrap) previewWrap.classList.remove('hidden');
+        if (snapBtn) snapBtn.disabled = false;
+        if (stopBtn) stopBtn.disabled = false;
+
+        const activeTrack = liveCamStream.getVideoTracks()[0];
+        const activeId = activeTrack?.getSettings()?.deviceId || '';
+        await refreshCameraList(activeId);
+
+        const activeLabel = (activeTrack && activeTrack.label) ? activeTrack.label : 'Kamera aktif';
+        if (badge) {
+          badge.textContent = 'Live: ' + activeLabel;
+          badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        }
+        showToast('Kamera siap: ' + activeLabel + '. Tekan Spasi atau klik Ambil Foto.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal membuka kamera. Pastikan izin kamera Chrome diizinkan & Iriun sedang terbuka.', 'error');
+      }
+    }
+
+    function stopLiveCamera(silent) {
+      if (liveCamStream) {
+        liveCamStream.getTracks().forEach(t => t.stop());
+        liveCamStream = null;
+      }
+      const video = document.getElementById('liveCamVideo');
+      const previewWrap = document.getElementById('liveCamPreviewWrap');
+      const snapBtn = document.getElementById('snapCamBtn');
+      const stopBtn = document.getElementById('stopCamBtn');
+      const badge = document.getElementById('camStatusBadge');
+      if (video) video.srcObject = null;
+      if (previewWrap) previewWrap.classList.add('hidden');
+      if (snapBtn) snapBtn.disabled = true;
+      if (stopBtn) stopBtn.disabled = true;
+      if (badge && !silent) {
+        badge.textContent = 'Kamera mati';
+        badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+      }
+    }
+
+    async function onCameraChoiceChange() {
+      const select = document.getElementById('cameraSelect');
+      if (liveCamStream && select && select.value) {
+        await startLiveCamera(select.value);
+      }
+    }
+
+    async function captureLiveFrame() {
+      if (!liveCamStream || liveCamBusy) return;
+      const video = document.getElementById('liveCamVideo');
+      if (!video || !video.videoWidth || !video.videoHeight) {
+        showToast('Tunggu sebentar sampai gambar kamera tampil.', 'warning');
+        return;
+      }
+
+      liveCamBusy = true;
+      const snapBtn = document.getElementById('snapCamBtn');
+      if (snapBtn) snapBtn.disabled = true;
+
+      try {
+        const c = document.createElement('canvas');
+        c.width = video.videoWidth;
+        c.height = video.videoHeight;
+        c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+        const dataUrl = c.toDataURL('image/jpeg', 0.94);
+
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = dataUrl;
+        });
+
+        const fileName = 'KAMERA_' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
+        const qrText = (typeof tryDecodeQrFromImage === 'function') ? tryDecodeQrFromImage(img) : null;
+        if (qrText) {
+          applyQrDataToForm(qrText, fileName);
+        } else {
+          const rec = await analyzeImageElement(img, fileName);
+          RECORDS.push(rec);
+          renderAll();
+          const fLbl = rec.freq === '?' ? '? Hz' : `${rec.freq}Hz`;
+          const dLbl = rec.db === '?' ? '? dB' : `${rec.db}dB`;
+          showToast(`Foto LCD ditangkap (${rec.mode} ${fLbl} ${dLbl})!`, 'success');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal memproses jepretan kamera.', 'error');
+      } finally {
+        liveCamBusy = false;
+        if (snapBtn && liveCamStream) snapBtn.disabled = false;
+      }
+    }
+
+    // Auto-refresh daftar kamera saat kabel USB / Iriun baru dicolok atau dicabut
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', async () => {
+        await refreshCameraList();
+        showToast('Perangkat kamera berubah — daftar kamera diperbarui otomatis.', 'info');
+      });
+    }
+
+    // Pintasan keyboard: tekan Spasi untuk jepret saat kamera aktif (tidak mengganggu saat mengetik input)
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && liveCamStream) {
+        const tag = (document.activeElement && document.activeElement.tagName) ? document.activeElement.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
+        e.preventDefault();
+        captureLiveFrame();
+      }
+    });
 
   </script>
 </body>
