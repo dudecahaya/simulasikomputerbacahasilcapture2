@@ -40,6 +40,7 @@
       box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06);
     }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 </head>
 <body class="min-h-screen flex flex-col">
   <!-- Toast Container -->
@@ -123,19 +124,15 @@
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div class="md:col-span-3">
+        <div class="md:col-span-5">
           <label for="patientIdInput" class="block text-[11px] font-semibold text-slate-600 mb-1">ID Calon Pemagang</label>
-          <input id="patientIdInput" type="text" placeholder="CM261026482" class="w-full px-3 py-2 rounded-xl text-xs font-mono-tech border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
+          <input id="patientIdInput" type="text" placeholder="CM210762843" class="w-full px-3 py-2 rounded-xl text-xs font-mono-tech border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
         </div>
-        <div class="md:col-span-4">
-          <label for="patientNameInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Lengkap</label>
-          <input id="patientNameInput" type="text" placeholder="AGUNG CAHYA NUGRAHA" class="w-full px-3 py-2 rounded-xl text-xs border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
-        </div>
-        <div class="md:col-span-2">
+        <div class="md:col-span-3">
           <label for="patientDateInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Tgl Seleksi</label>
           <input id="patientDateInput" type="date" class="w-full px-3 py-2 rounded-xl text-xs border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500" />
         </div>
-        <div class="md:col-span-3">
+        <div class="md:col-span-4">
           <button id="savePatientBtn" type="button" onclick="saveCurrentPatientAndNext()" class="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-emerald-600 text-white shadow-sm transition cursor-pointer">
             <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
             Simpan &amp; Lanjut Pasien
@@ -150,7 +147,6 @@
               <tr>
                 <th class="py-2 px-3 font-semibold w-10">No</th>
                 <th class="py-2 px-3 font-semibold">ID Calon Pemagang</th>
-                <th class="py-2 px-3 font-semibold">Nama</th>
                 <th class="py-2 px-3 font-semibold">Pendengaran Kiri</th>
                 <th class="py-2 px-3 font-semibold">Pendengaran Kanan</th>
                 <th class="py-2 px-3 font-semibold">Tgl Seleksi</th>
@@ -1422,6 +1418,73 @@
     // =========================================================================
     // FILE HANDLING & DEMO SIMULATION
     // =========================================================================
+    // =========================================================================
+    // AUTO-DETEKSI FOTO QR CODE vs FOTO LCD HARMONIC X3
+    // =========================================================================
+    function tryDecodeQrFromImage(img) {
+      if (typeof jsQR !== 'function') return null;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return null;
+
+      // Cek pada resolusi penuh & versi diperkecil (biar cepat & akurat)
+      const scales = [1];
+      const maxDim = Math.max(w, h);
+      if (maxDim > 900) scales.push(900 / maxDim);
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+      for (const s of scales) {
+        const cw = Math.max(1, Math.round(w * s));
+        const ch = Math.max(1, Math.round(h * s));
+        canvas.width = cw;
+        canvas.height = ch;
+        ctx.drawImage(img, 0, 0, cw, ch);
+        const imgData = ctx.getImageData(0, 0, cw, ch);
+        const code = jsQR(imgData.data, cw, ch, { inversionAttempts: 'attemptBoth' });
+        if (code && code.data && code.data.trim()) {
+          return code.data.trim();
+        }
+      }
+      return null;
+    }
+
+    function applyQrDataToForm(qrRaw, fileName) {
+      let idVal = '';
+      let namaVal = '';
+
+      // 1. Jika isi QR berbentuk JSON
+      if (qrRaw.startsWith('{')) {
+        try {
+          const obj = JSON.parse(qrRaw);
+          idVal = String(obj.id_calon_pemagang || obj.id || obj.kode || '').trim().toUpperCase();
+          namaVal = String(obj.nama || obj.nama_lengkap || obj.name || '').trim().toUpperCase();
+        } catch (e) {}
+      }
+
+      // 2. Jika isi QR pakai pemisah (| atau ; atau , atau baris baru)
+      if (!idVal && (qrRaw.includes('|') || qrRaw.includes(';') || qrRaw.includes('\n'))) {
+        const parts = qrRaw.split(/[|;\n]+/).map(x => x.trim()).filter(Boolean);
+        if (parts.length >= 1) idVal = parts[0].toUpperCase();
+        if (parts.length >= 2) namaVal = parts[1].toUpperCase();
+      }
+
+      // 3. Jika isi QR murni teks ID (seperti QR asli PT Minori: CM210762843)
+      if (!idVal) {
+        idVal = qrRaw.trim().toUpperCase();
+      }
+
+      const idEl = document.getElementById('patientIdInput');
+      if (idEl && idVal) {
+        idEl.value = idVal;
+        idEl.classList.add('ring-2', 'ring-emerald-400');
+        setTimeout(() => idEl.classList.remove('ring-2', 'ring-emerald-400'), 1800);
+      }
+      showToast(`QR terdeteksi! ID Calon Pemagang "${idVal}" terisi otomatis.`, 'success');
+      return { idVal, namaVal };
+    }
+
     async function handleFiles(files) {
       const wrap = document.getElementById('progressBarWrap');
       const bar = document.getElementById('progressBar');
@@ -1430,15 +1493,25 @@
       wrap.classList.remove('hidden');
 
       let processed = 0;
+      let qrCount = 0;
+      let lcdCount = 0;
+
       for (const file of files) {
-        text.textContent = `Auto-Crop & Analisis: ${file.name}...`;
+        text.textContent = `Cek QR / Auto-Crop LCD: ${file.name}...`;
         pct.textContent = `${Math.round((processed / files.length) * 100)}%`;
         bar.style.width = `${Math.round((processed / files.length) * 100)}%`;
 
         try {
           const img = await loadFileAsImage(file);
-          const rec = await analyzeImageElement(img, file.name);
-          RECORDS.push(rec);
+          const qrText = tryDecodeQrFromImage(img);
+          if (qrText) {
+            applyQrDataToForm(qrText, file.name);
+            qrCount++;
+          } else {
+            const rec = await analyzeImageElement(img, file.name);
+            RECORDS.push(rec);
+            lcdCount++;
+          }
         } catch (err) {
           console.error(err);
           showToast(`Gagal memproses ${file.name}`, 'error');
@@ -1448,11 +1521,15 @@
 
       bar.style.width = '100%';
       pct.textContent = '100%';
-      text.textContent = `Selesai menganalisis ${files.length} foto.`;
+      text.textContent = `Selesai: ${qrCount} QR, ${lcdCount} foto LCD.`;
       setTimeout(() => wrap.classList.add('hidden'), 1000);
 
       renderAll();
-      showToast(`${files.length} foto LCD berhasil dianalisis!`, 'success');
+      if (qrCount > 0 && lcdCount > 0) {
+        showToast(`${qrCount} foto QR (ID terisi) & ${lcdCount} foto LCD berhasil dipisah otomatis!`, 'success');
+      } else if (lcdCount > 0) {
+        showToast(`${lcdCount} foto LCD berhasil dianalisis!`, 'success');
+      }
     }
 
     function loadFileAsImage(file) {
@@ -2145,7 +2222,6 @@
         <tr class="hover:bg-slate-50 transition">
           <td class="py-2 px-3 text-slate-500 font-mono-tech">${idx + 1}</td>
           <td class="py-2 px-3 font-mono-tech font-semibold text-slate-800">${escapeHtml(pt.id || '-')}</td>
-          <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(pt.nama || '-')}</td>
           <td class="py-2 px-3 font-mono-tech text-blue-700 font-semibold">${escapeHtml(pt.kiri)}</td>
           <td class="py-2 px-3 font-mono-tech text-rose-600 font-semibold">${escapeHtml(pt.kanan)}</td>
           <td class="py-2 px-3 font-mono-tech text-slate-600">${escapeHtml(pt.tgl)}</td>
@@ -2171,7 +2247,6 @@
     function buildPatientSnapshot() {
       const today = new Date().toISOString().split('T')[0];
       const idVal = (document.getElementById('patientIdInput')?.value || '').trim().toUpperCase();
-      const namaVal = (document.getElementById('patientNameInput')?.value || '').trim().toUpperCase();
       const tglVal = (document.getElementById('patientDateInput')?.value || '').trim() || today;
       const analysis = computeAudiometryAnalysis();
 
@@ -2190,7 +2265,6 @@
 
       return {
         id: idVal || '-',
-        nama: namaVal || '-',
         kiri: buildDotSeparatedEar(analysis.ACL),
         kanan: buildDotSeparatedEar(analysis.ACR),
         tgl: tglVal,
@@ -2212,11 +2286,10 @@
       const idEl = document.getElementById('patientIdInput');
       const namaEl = document.getElementById('patientNameInput');
       if (idEl) { idEl.value = ''; idEl.focus(); }
-      if (namaEl) namaEl.value = '';
 
       renderAll();
       renderPatientQueue();
-      showToast(`Data ${snap.nama !== '-' ? snap.nama : snap.id} disimpan (${snap.kiri} | ${snap.kanan}). Siap pasien berikutnya!`, 'success');
+      showToast(`Data ID ${snap.id} disimpan (${snap.kiri} | ${snap.kanan}). Siap pasien berikutnya!`, 'success');
     }
 
     function removeSavedPatient(idx) {
@@ -2245,10 +2318,10 @@
 
       // Sheet1: Format bersih siap import PT Minori (5 kolom inti, 1 baris = 1 peserta, tanpa merge)
       const sheet1Rows = [
-        ['ID CALON PEMAGANG', 'NAMA', 'PENDENGARAN KIRI', 'PENDENGARAN KANAN', 'TGL SELEKSI']
+        ['ID CALON PEMAGANG', 'PENDENGARAN KIRI', 'PENDENGARAN KANAN', 'TGL SELEKSI']
       ];
       exportList.forEach(pt => {
-        sheet1Rows.push([pt.id, pt.nama, pt.kiri, pt.kanan, pt.tgl]);
+        sheet1Rows.push([pt.id, pt.kiri, pt.kanan, pt.tgl]);
       });
 
       const ws1 = XLSX.utils.aoa_to_sheet(sheet1Rows);
@@ -2258,12 +2331,12 @@
 
       // Sheet2: Detail_Capture (arsip bukti & cek anomali semua pasien)
       const detailRows = [
-        ['ID CALON PEMAGANG', 'NAMA', 'No', 'Mode', 'Frekuensi (Hz)', 'Intensitas (dB)', 'Pasien', 'Stimulus', 'Status Klinis', 'Status Ambang', 'Kejelasan', 'Nama File']
+        ['ID CALON PEMAGANG', 'No', 'Mode', 'Frekuensi (Hz)', 'Intensitas (dB)', 'Pasien', 'Stimulus', 'Status Klinis', 'Status Ambang', 'Kejelasan', 'Nama File']
       ];
       exportList.forEach(pt => {
         pt.details.forEach(d => {
           detailRows.push([
-            pt.id, pt.nama, d.no, d.mode, d.freq, d.db, d.pasien, d.stimulus, d.status, d.role, d.clarity, d.fileName
+            pt.id, d.no, d.mode, d.freq, d.db, d.pasien, d.stimulus, d.status, d.role, d.clarity, d.fileName
           ]);
         });
       });
@@ -2301,6 +2374,11 @@
           img.src = event.data.imageDataUrl;
         });
         const fileName = event.data.fileName || ('ESP32CAM_' + Date.now() + '.jpg');
+        const qrText = tryDecodeQrFromImage(img);
+        if (qrText) {
+          applyQrDataToForm(qrText, fileName);
+          return;
+        }
         const rec = await analyzeImageElement(img, fileName);
         RECORDS.push(rec);
         renderAll();
@@ -2319,36 +2397,46 @@
     });
   
     // =========================================================================
-    // KIRIM PAKET JSON 5 FIELD KE GOOGLE APPS SCRIPT (UNTUK ESP32 DI BENCH TWIN)
+    // KIRIM SEMUA PASIEN TERSIMPAN (PATIENTS) KE GOOGLE APPS SCRIPT -> ESP32
     // =========================================================================
+    const GAS_RELAY_URL = 'https://script.google.com/macros/s/AKfycbyWnYaeAm1dvjyS-su69931Ub_-GLFQNIVDg4S7FiB8Sz-WlwXrbmJkuF1tkJKQ88gP/exec';
+
     async function sendToEspRelay() {
-      let pt = null;
-      if (typeof RECORDS !== 'undefined' && RECORDS.length > 0 && typeof buildPatientSnapshot === 'function') {
-        pt = buildPatientSnapshot();
-      } else if (typeof PATIENT_QUEUE !== 'undefined' && PATIENT_QUEUE.length > 0) {
-        pt = PATIENT_QUEUE[PATIENT_QUEUE.length - 1];
-      }
-      if (!pt) {
-        showToast('Jalankan Simulasi 1-Klik atau upload foto dulu sebelum kirim.', 'warning');
-        return;
+      const daftar = [];
+
+      // 1. Ambil SEMUA pasien yang sudah disimpan di tabel antrean (PATIENTS)
+      if (typeof PATIENTS !== 'undefined' && Array.isArray(PATIENTS) && PATIENTS.length > 0) {
+        PATIENTS.forEach((p) => {
+          daftar.push({
+            id_calon_pemagang: p.id || '-',
+            pendengaran_kiri: p.kiri || '-',
+            pendengaran_kanan: p.kanan || '-',
+            tgl_seleksi: p.tgl || new Date().toISOString().split('T')[0]
+          });
+        });
       }
 
-      const savedUrl = localStorage.getItem('minori_gas_url') || '';
-      const scriptUrl = (prompt('Tempel URL Web App Google Apps Script kamu (berakhiran /exec):', savedUrl) || '').trim();
-      if (!scriptUrl) return;
-      if (!scriptUrl.startsWith('https://script.google.com/')) {
-        showToast('URL harus dimulai dengan https://script.google.com/ dan berakhiran /exec', 'error');
+      // 2. Jika masih ada sesi aktif (belum diklik Simpan & Lanjut), ikutkan juga
+      if (typeof RECORDS !== 'undefined' && RECORDS.length > 0 && typeof buildPatientSnapshot === 'function') {
+        const active = buildPatientSnapshot();
+        daftar.push({
+          id_calon_pemagang: active.id || '-',
+          pendengaran_kiri: active.kiri || '-',
+          pendengaran_kanan: active.kanan || '-',
+          tgl_seleksi: active.tgl || new Date().toISOString().split('T')[0]
+        });
+      }
+
+      if (daftar.length === 0) {
+        showToast('Belum ada pasien tersimpan. Simpan minimal 1 pasien atau jalankan Simulasi 1-Klik dulu.', 'warning');
         return;
       }
-      localStorage.setItem('minori_gas_url', scriptUrl);
 
       const payload = {
-        id_calon_pemagang: pt.id || 'CM12345678',
-        nama: pt.nama || 'TOPIKUL SAN',
-        pendengaran_kiri: pt.kiri || '-',
-        pendengaran_kanan: pt.kanan || '-',
-        tgl_seleksi: pt.tgl || new Date().toISOString().split('T')[0],
-        sumber: 'GitHub Pages Harmonic X3'
+        sumber: 'GitHub Pages Harmonic X3',
+        jumlah_pasien: daftar.length,
+        tgl_kirim: new Date().toISOString().split('T')[0],
+        data_pasien: daftar
       };
 
       const btn = document.getElementById('sendRelayBtn');
@@ -2356,14 +2444,14 @@
       if (btn) btn.disabled = true;
 
       try {
-        // Content-Type text/plain menghindari CORS preflight (OPTIONS) di browser
-        const res = await fetch(scriptUrl, {
+        // 1-klik langsung kirim tanpa popup! Content-Type text/plain bebas CORS preflight.
+        const res = await fetch(GAS_RELAY_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        showToast('Data ' + payload.nama + ' terkirim ke jembatan! Tunggu ±5 detik di BenchTwin & webhook.site.', 'success');
+        showToast(daftar.length + ' pasien terkirim otomatis! Tunggu ±5 detik di BenchTwin & webhook.site.', 'success');
       } catch (err) {
         showToast('Gagal kirim ke Google Apps Script: ' + err.message, 'error');
       } finally {
