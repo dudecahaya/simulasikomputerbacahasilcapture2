@@ -95,6 +95,10 @@
           <i data-lucide="trash-2" class="w-4 h-4"></i>
           Reset
         </button>
+        <button id="sendRelayBtn" onclick="sendToEspRelay()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-sm transition">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          Kirim ke ESP32 (Simulasi)
+        </button>
         <button id="exportExcelBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed" disabled>
           <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
           Export Excel (.xlsx)
@@ -2313,6 +2317,58 @@
         showToast('Gagal memproses foto dari ESP32-CAM.', 'error');
       }
     });
+  
+    // =========================================================================
+    // KIRIM PAKET JSON 5 FIELD KE KOTAK POS NTFY.SH (UNTUK ESP32 DI BENCH TWIN)
+    // =========================================================================
+    async function sendToEspRelay() {
+      let pt = null;
+      if (typeof RECORDS !== 'undefined' && RECORDS.length > 0 && typeof buildPatientSnapshot === 'function') {
+        pt = buildPatientSnapshot();
+      } else if (typeof PATIENT_QUEUE !== 'undefined' && PATIENT_QUEUE.length > 0) {
+        pt = PATIENT_QUEUE[PATIENT_QUEUE.length - 1];
+      }
+      if (!pt) {
+        showToast('Jalankan Simulasi 1-Klik atau upload foto dulu sebelum kirim.', 'warning');
+        return;
+      }
+
+      const savedTopic = localStorage.getItem('minori_ntfy_topic') || 'takumi-minori-x3-dude2026';
+      const topic = (prompt('Nama kotak pos ntfy.sh (harus sama persis dengan NTFY_TOPIC di kode ESP32 BenchTwin):', savedTopic) || '').trim();
+      if (!topic) return;
+      localStorage.setItem('minori_ntfy_topic', topic);
+
+      const payload = {
+        id_calon_pemagang: pt.id || 'CM12345678',
+        nama: pt.nama || 'TOPIKUL SAN',
+        pendengaran_kiri: pt.kiri || '-',
+        pendengaran_kanan: pt.kanan || '-',
+        tgl_seleksi: pt.tgl || new Date().toISOString().split('T')[0],
+        sumber: 'GitHub Pages Harmonic X3'
+      };
+
+      const btn = document.getElementById('sendRelayBtn');
+      const oldText = btn ? btn.innerHTML : '';
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch('https://ntfy.sh/' + encodeURIComponent(topic), {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        showToast('Paket JSON terkirim ke ntfy.sh/' + topic + '! Cek BenchTwin & webhook.site.', 'success');
+      } catch (err) {
+        showToast('Gagal kirim ke ntfy.sh: ' + err.message, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          if (oldText) btn.innerHTML = oldText;
+        }
+      }
+    }
+
   </script>
 </body>
 </html>
