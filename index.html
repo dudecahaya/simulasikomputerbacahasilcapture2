@@ -2319,7 +2319,7 @@
     });
   
     // =========================================================================
-    // KIRIM PAKET JSON 5 FIELD KE KOTAK POS NTFY.SH (UNTUK ESP32 DI BENCH TWIN)
+    // KIRIM PAKET JSON 5 FIELD KE GOOGLE APPS SCRIPT (UNTUK ESP32 DI BENCH TWIN)
     // =========================================================================
     async function sendToEspRelay() {
       let pt = null;
@@ -2333,10 +2333,14 @@
         return;
       }
 
-      const savedTopic = localStorage.getItem('minori_ntfy_topic') || 'takumi-minori-x3-dude2026';
-      const topic = (prompt('Nama kotak pos ntfy.sh (harus sama persis dengan NTFY_TOPIC di kode ESP32 BenchTwin):', savedTopic) || '').trim();
-      if (!topic) return;
-      localStorage.setItem('minori_ntfy_topic', topic);
+      const savedUrl = localStorage.getItem('minori_gas_url') || '';
+      const scriptUrl = (prompt('Tempel URL Web App Google Apps Script kamu (berakhiran /exec):', savedUrl) || '').trim();
+      if (!scriptUrl) return;
+      if (!scriptUrl.startsWith('https://script.google.com/')) {
+        showToast('URL harus dimulai dengan https://script.google.com/ dan berakhiran /exec', 'error');
+        return;
+      }
+      localStorage.setItem('minori_gas_url', scriptUrl);
 
       const payload = {
         id_calon_pemagang: pt.id || 'CM12345678',
@@ -2352,15 +2356,16 @@
       if (btn) btn.disabled = true;
 
       try {
-        const res = await fetch('https://ntfy.sh/' + encodeURIComponent(topic), {
+        // Content-Type text/plain menghindari CORS preflight (OPTIONS) di browser
+        const res = await fetch(scriptUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        showToast('Paket JSON terkirim ke ntfy.sh/' + topic + '! Cek BenchTwin & webhook.site.', 'success');
+        showToast('Data ' + payload.nama + ' terkirim ke jembatan! Tunggu ±5 detik di BenchTwin & webhook.site.', 'success');
       } catch (err) {
-        showToast('Gagal kirim ke ntfy.sh: ' + err.message, 'error');
+        showToast('Gagal kirim ke Google Apps Script: ' + err.message, 'error');
       } finally {
         if (btn) {
           btn.disabled = false;
